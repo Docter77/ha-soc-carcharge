@@ -1,0 +1,580 @@
+{
+
+  "title": "SCC – SOC CarCharge",
+
+  "config": {
+
+    "step": {
+
+      "user": {
+
+        "title": "SCC – SOC CarCharge",
+
+        "description": "SCC: vorhandene HA-Eingänge und optionale Wallbox-Ausgänge zuordnen. Ohne aktivierte Steuerung bleibt SCC lesend. Vor echter Steuerung die bisherige Ladeautomation deaktivieren. Installation und Neustart starten keine Ladung. Fahrzeuge werden im eigenen Schritt verwaltet.",
+
+        "data": {
+
+          "feedback_entity": "go-e-Messpaket oder gemessene Wallboxleistung (W/kW)",
+
+          "grid_entity": "Netzleistung am Hausanschluss (W/kW, beliebiger Hersteller)",
+
+          "cable_entity": "Kabel-Stromgrenze (A)",
+
+          "hardware_entity": "Wallbox-Stromgrenze (A)",
+
+          "battery_power_entity": "Hausbatterieleistung (optional)",
+
+          "battery_soc_entity": "Hausbatterie-SOC (optional)",
+
+          "existing_target_entity": "Sollstrom des bestehenden Reglers (A, optional)",
+
+          "grid_import_positive": "Positiver Netzwert bedeutet Bezug",
+
+          "battery_charge_positive": "Positiver Batteriewert bedeutet Laden",
+
+          "max_current_a": "Maximaler vorgeschlagener Strom (A)",
+
+          "margin_w": "Überschusspuffer (W)",
+
+          "start_delay_s": "Anlaufbestätigung (s)",
+
+          "stop_delay_s": "Nachlauf bei zu wenig Überschuss (s)",
+
+          "data_grace_s": "Datenlücke: Hinweis nach (s); kein SurPlus-Ausfallstopp",
+
+          "power_max_age_s": "Maximales Alter der Leistungswerte (s)",
+
+          "charger_max_age_s": "Maximales Alter der Wallboxrückmeldung (s)",
+
+          "power_max_skew_s": "Maximaler Zeitversatz der Leistungsquellen (s)",
+
+          "reserve_pct": "Batteriereserve (%)",
+
+          "record_replay": "Bis zu 256 normalisierte Entscheidungen im RAM aufzeichnen",
+
+          "pv_entity": "PV-Erzeugung (W/kW, optional; nur Anzeige)",
+
+          "reserve_restart_gap_pct": "Reserve: Wiederfreigabe oberhalb der Grenze (Prozentpunkte)",
+
+          "full_battery_soc_pct": "Vollakku: Eintritt ab SOC (%)",
+
+          "full_battery_release_gap_pct": "Vollakku: Austritt unter Eintritt (Prozentpunkte)",
+
+          "current_change_delay_s": "Stromänderung erst nach stabiler Vorgabe (s)",
+
+          "battery_target_entity": "Dynamische Ziel-SOC-Quelle (optional, %)",
+
+          "target_soc_pct": "Festes Ziel ohne Zielquelle (%)",
+
+          "target_offset_pct": "Ziel-SOC-Offset (Prozentpunkte)",
+
+          "battery_min_soc_pct": "Hausbatterie Mindest-SOC (%)",
+
+          "battery_max_soc_pct": "Erreichbarer Maximal-SOC (%)",
+
+          "curve_scale": "Leistungsfaktor beider PV-On/Off-Kurven",
+
+          "battery_charge_limit_w": "Ladeleistungsgrenze Hausbatterie (W)",
+
+          "target_max_age_s": "Gültigkeitsdauer dynamisches Ziel (s)",
+
+          "surplus_fast_tau_s": "Fast-Zeitkonstante für Strom (s)",
+
+          "surplus_slow_tau_s": "Slow-Zeitkonstante für Ein/Aus (s)",
+
+          "battery_power_is_dc": "Batterieleistung wird DC-seitig gemessen",
+
+          "battery_conversion_efficiency": "Batterie DC/AC-Wirkungsgrad (0,5–1)",
+
+          "min_current_a": "Mindestladestrom (A)",
+
+          "one_phase_max_current_a": "Maximalstrom einphasig (A)",
+
+          "three_phase_max_current_a": "Maximalstrom dreiphasig (A)",
+
+          "inverter_ac_limit_w": "Gemeinsame Wechselrichter-AC-Grenze (W)",
+
+          "battery_discharge_limit_w": "Erlaubte Batterieentladung maximal, AC (W)",
+
+          "pv_power_is_dc": "PV-Erzeugungsmessung ist DC-seitig",
+
+          "pv_conversion_efficiency": "PV DC/AC-Wirkungsgrad (0,5–1)",
+
+          "discharge_limit_entity": "Dynamische Batterie-Entladegrenze, AC (W/kW, optional)",
+
+          "target_mode": "Zielvorgabe",
+
+          "feedback_mode": "Wallbox-Eingang",
+
+          "connected_entity": "Fahrzeug verbunden (on/off; Einzelentitäten)",
+
+          "allowed_entity": "Bestätigte Ladefreigabe (on/off; Einzelentitäten)",
+
+          "fault_entity": "Wallboxfehler (on = Fehler; Einzelentitäten)",
+
+          "current_entity": "Bestätigter Sollstrom (A; Einzelentitäten)",
+
+          "phases_entity": "Bestätigte Phasenanzahl (1/3; Einzelentitäten)",
+
+          "voltage_entity": "Summe aktiver L-N-Spannungen (V; Einzelentitäten)",
+
+          "control_enabled": "Echte Wallboxsteuerung aktivieren (Standard: nur beobachten)",
+
+          "exclusive_control_confirmed": "Bisherige Ladeautomation deaktiviert; nur SCC steuert",
+
+          "allow_output": "Ladefreigabe-Ausgang (Schalter/Auswahl)",
+
+          "current_output": "Strom-Ausgang (Zahl, A)",
+
+          "phase_output": "Phasen-Ausgang (Auswahl)",
+
+          "allow_on": "Auswahlwert: Laden erlauben",
+
+          "allow_off": "Auswahlwert: Laden stoppen",
+
+          "phase_one": "Auswahlwert: 1 Phase",
+
+          "phase_three": "Auswahlwert: 3 Phasen",
+
+          "pv_peak_w": "PV-Anlagengröße (Wp)",
+
+          "configure_vehicles": "Fahrzeuge im nächsten Schritt verwalten"
+
+        },
+
+        "data_description": {
+
+          "battery_target_entity": "Ziel für beide Kennlinien. Bei konfigurierter, fehlender Quelle letztes Budget halten; kein stiller Ersatz durch das feste Ziel.",
+
+          "feedback_entity": "Einzelentitäten: reale Ladeleistung. Keine Befehle; nur vorhandene Werte. Quellen müssen echte Empfangszeiten liefern."
+
+        }
+
+      },
+
+      "vehicles": {
+
+        "title": "Fahrzeuge",
+
+        "description": "Beliebige Fahrzeuge hinzufügen. Pro Fahrzeug eigene SOC- und Erkennungsquelle. Erst Fertig speichert alle Änderungen.",
+
+        "data": {
+
+          "action": "Aktion"
+
+        }
+
+      },
+
+      "vehicle": {
+
+        "title": "Fahrzeug einrichten",
+
+        "description": "SOC ist optional (%). Ohne SOC: Phase, Strom, Ein/Aus. Automatische Erkennung nur mit einer Quelle, die dieses Auto eindeutig dieser Wallbox zuordnet. Zuhause oder lädt irgendwo genügt nicht. Bei reinem Ladestatus oder ohne eindeutige Erkennung vor Start manuell wählen. Ein Ausfall wechselt niemals zu einem anderen Auto.",
+
+        "data": {
+
+          "name": "Fahrzeugname",
+
+          "soc_entity": "SOC-Quelle (optional, %)",
+
+          "identity_entity": "Eindeutige Zuordnung zu dieser Wallbox (optional)",
+
+          "identity_value": "Zustandswert bei erkanntem Fahrzeug"
+
+        }
+
+      },
+
+      "remove_vehicle": {
+
+        "title": "Fahrzeug entfernen?",
+
+        "data": {
+
+          "confirm": "Entfernen bestätigen"
+
+        }
+
+      }
+
+    },
+
+    "error": {
+
+      "invalid_settings": "Quellen, Einheiten und Zahlenbereiche prüfen.",
+
+      "source_missing": "Eine Quelle existiert nicht.",
+
+      "self_reference": "SCC-Ausgänge sind keine Eingangsquellen.",
+
+      "battery_pair_required": "Batterieleistung und SOC gemeinsam auswählen oder beide weglassen.",
+
+      "identity_changed": "Für eine andere Wallbox-Messpaketquelle einen neuen Eintrag anlegen.",
+
+      "source_unit_invalid": "Die SOC-Quelle muss Prozent liefern.",
+
+      "pv_source_required": "Die SOC-Stromregeln benötigen eine PV-Erzeugungsquelle.",
+
+      "target_source_required": "Für Automatik eine Hausbatterie-Zielquelle wählen.",
+
+      "generic_sources_required": "Bei Einzelentitäten alle sechs Rückmeldungen wählen.",
+
+      "stop_before_setup": "Zuerst die SCC-Ladung stoppen und auf bestätigten Stillstand warten.",
+
+      "duplicate_vehicle": "Fahrzeugname ist bereits vorhanden.",
+
+      "invalid_vehicle_name": "Bitte einen eindeutigen Fahrzeugnamen wählen.",
+
+      "invalid_vehicle_source": "Ungültige Fahrzeugquelle.",
+
+      "invalid_vehicle_identity": "Bitte den Erkennungswert angeben.",
+
+      "control_confirmation_required": "Ausgangszuordnung und exklusive Steuerung prüfen: control_confirmation_required",
+
+      "duplicate_output": "Ausgangszuordnung und exklusive Steuerung prüfen: duplicate_output",
+
+      "output_already_owned": "Ausgangszuordnung und exklusive Steuerung prüfen: output_already_owned",
+
+      "output_options_invalid": "Ausgangszuordnung und exklusive Steuerung prüfen: output_options_invalid",
+
+      "output_current_invalid": "Ausgangszuordnung und exklusive Steuerung prüfen: output_current_invalid",
+
+      "invalid_output": "Ausgangszuordnung und exklusive Steuerung prüfen: invalid_output"
+
+    },
+
+    "abort": {
+
+      "already_configured": "Diese Quelle ist bereits eingerichtet.",
+
+      "stop_before_setup": "Zuerst die SCC-Ladung stoppen und auf bestätigten Stillstand warten."
+
+    }
+
+  },
+
+  "options": {
+
+    "step": {
+
+      "init": {
+
+        "title": "SCC – SOC CarCharge",
+
+        "description": "SCC: vorhandene HA-Eingänge und optionale Wallbox-Ausgänge zuordnen. Ohne aktivierte Steuerung bleibt SCC lesend. Vor echter Steuerung die bisherige Ladeautomation deaktivieren. Installation und Neustart starten keine Ladung. Fahrzeuge werden im eigenen Schritt verwaltet.",
+
+        "data": {
+
+          "feedback_entity": "go-e-Messpaket oder gemessene Wallboxleistung (W/kW)",
+
+          "grid_entity": "Netzleistung am Hausanschluss (W/kW, beliebiger Hersteller)",
+
+          "cable_entity": "Kabel-Stromgrenze (A)",
+
+          "hardware_entity": "Wallbox-Stromgrenze (A)",
+
+          "battery_power_entity": "Hausbatterieleistung (optional)",
+
+          "battery_soc_entity": "Hausbatterie-SOC (optional)",
+
+          "existing_target_entity": "Sollstrom des bestehenden Reglers (A, optional)",
+
+          "grid_import_positive": "Positiver Netzwert bedeutet Bezug",
+
+          "battery_charge_positive": "Positiver Batteriewert bedeutet Laden",
+
+          "max_current_a": "Maximaler vorgeschlagener Strom (A)",
+
+          "margin_w": "Überschusspuffer (W)",
+
+          "start_delay_s": "Anlaufbestätigung (s)",
+
+          "stop_delay_s": "Nachlauf bei zu wenig Überschuss (s)",
+
+          "data_grace_s": "Datenlücke: Hinweis nach (s); kein SurPlus-Ausfallstopp",
+
+          "power_max_age_s": "Maximales Alter der Leistungswerte (s)",
+
+          "charger_max_age_s": "Maximales Alter der Wallboxrückmeldung (s)",
+
+          "power_max_skew_s": "Maximaler Zeitversatz der Leistungsquellen (s)",
+
+          "reserve_pct": "Batteriereserve (%)",
+
+          "record_replay": "Bis zu 256 normalisierte Entscheidungen im RAM aufzeichnen",
+
+          "pv_entity": "PV-Erzeugung (W/kW, optional; nur Anzeige)",
+
+          "reserve_restart_gap_pct": "Reserve: Wiederfreigabe oberhalb der Grenze (Prozentpunkte)",
+
+          "full_battery_soc_pct": "Vollakku: Eintritt ab SOC (%)",
+
+          "full_battery_release_gap_pct": "Vollakku: Austritt unter Eintritt (Prozentpunkte)",
+
+          "current_change_delay_s": "Stromänderung erst nach stabiler Vorgabe (s)",
+
+          "battery_target_entity": "Dynamische Ziel-SOC-Quelle (optional, %)",
+
+          "target_soc_pct": "Festes Ziel ohne Zielquelle (%)",
+
+          "target_offset_pct": "Ziel-SOC-Offset (Prozentpunkte)",
+
+          "battery_min_soc_pct": "Hausbatterie Mindest-SOC (%)",
+
+          "battery_max_soc_pct": "Erreichbarer Maximal-SOC (%)",
+
+          "curve_scale": "Leistungsfaktor beider PV-On/Off-Kurven",
+
+          "battery_charge_limit_w": "Ladeleistungsgrenze Hausbatterie (W)",
+
+          "target_max_age_s": "Gültigkeitsdauer dynamisches Ziel (s)",
+
+          "surplus_fast_tau_s": "Fast-Zeitkonstante für Strom (s)",
+
+          "surplus_slow_tau_s": "Slow-Zeitkonstante für Ein/Aus (s)",
+
+          "battery_power_is_dc": "Batterieleistung wird DC-seitig gemessen",
+
+          "battery_conversion_efficiency": "Batterie DC/AC-Wirkungsgrad (0,5–1)",
+
+          "min_current_a": "Mindestladestrom (A)",
+
+          "one_phase_max_current_a": "Maximalstrom einphasig (A)",
+
+          "three_phase_max_current_a": "Maximalstrom dreiphasig (A)",
+
+          "inverter_ac_limit_w": "Gemeinsame Wechselrichter-AC-Grenze (W)",
+
+          "battery_discharge_limit_w": "Erlaubte Batterieentladung maximal, AC (W)",
+
+          "pv_power_is_dc": "PV-Erzeugungsmessung ist DC-seitig",
+
+          "pv_conversion_efficiency": "PV DC/AC-Wirkungsgrad (0,5–1)",
+
+          "discharge_limit_entity": "Dynamische Batterie-Entladegrenze, AC (W/kW, optional)",
+
+          "target_mode": "Zielvorgabe",
+
+          "feedback_mode": "Wallbox-Eingang",
+
+          "connected_entity": "Fahrzeug verbunden (on/off; Einzelentitäten)",
+
+          "allowed_entity": "Bestätigte Ladefreigabe (on/off; Einzelentitäten)",
+
+          "fault_entity": "Wallboxfehler (on = Fehler; Einzelentitäten)",
+
+          "current_entity": "Bestätigter Sollstrom (A; Einzelentitäten)",
+
+          "phases_entity": "Bestätigte Phasenanzahl (1/3; Einzelentitäten)",
+
+          "voltage_entity": "Summe aktiver L-N-Spannungen (V; Einzelentitäten)",
+
+          "control_enabled": "Echte Wallboxsteuerung aktivieren (Standard: nur beobachten)",
+
+          "exclusive_control_confirmed": "Bisherige Ladeautomation deaktiviert; nur SCC steuert",
+
+          "allow_output": "Ladefreigabe-Ausgang (Schalter/Auswahl)",
+
+          "current_output": "Strom-Ausgang (Zahl, A)",
+
+          "phase_output": "Phasen-Ausgang (Auswahl)",
+
+          "allow_on": "Auswahlwert: Laden erlauben",
+
+          "allow_off": "Auswahlwert: Laden stoppen",
+
+          "phase_one": "Auswahlwert: 1 Phase",
+
+          "phase_three": "Auswahlwert: 3 Phasen",
+
+          "pv_peak_w": "PV-Anlagengröße (Wp)",
+
+          "configure_vehicles": "Fahrzeuge im nächsten Schritt verwalten"
+
+        },
+
+        "data_description": {
+
+          "battery_target_entity": "Ziel für beide Kennlinien. Bei konfigurierter, fehlender Quelle letztes Budget halten; kein stiller Ersatz durch das feste Ziel.",
+
+          "feedback_entity": "Einzelentitäten: reale Ladeleistung. Keine Befehle; nur vorhandene Werte. Quellen müssen echte Empfangszeiten liefern."
+
+        }
+
+      },
+
+      "vehicles": {
+
+        "title": "Fahrzeuge",
+
+        "description": "Beliebige Fahrzeuge hinzufügen. Pro Fahrzeug eigene SOC- und Erkennungsquelle. Erst Fertig speichert alle Änderungen.",
+
+        "data": {
+
+          "action": "Aktion"
+
+        }
+
+      },
+
+      "vehicle": {
+
+        "title": "Fahrzeug einrichten",
+
+        "description": "SOC ist optional (%). Ohne SOC: Phase, Strom, Ein/Aus. Automatische Erkennung nur mit einer Quelle, die dieses Auto eindeutig dieser Wallbox zuordnet. Zuhause oder lädt irgendwo genügt nicht. Bei reinem Ladestatus oder ohne eindeutige Erkennung vor Start manuell wählen. Ein Ausfall wechselt niemals zu einem anderen Auto.",
+
+        "data": {
+
+          "name": "Fahrzeugname",
+
+          "soc_entity": "SOC-Quelle (optional, %)",
+
+          "identity_entity": "Eindeutige Zuordnung zu dieser Wallbox (optional)",
+
+          "identity_value": "Zustandswert bei erkanntem Fahrzeug"
+
+        }
+
+      },
+
+      "remove_vehicle": {
+
+        "title": "Fahrzeug entfernen?",
+
+        "data": {
+
+          "confirm": "Entfernen bestätigen"
+
+        }
+
+      }
+
+    },
+
+    "error": {
+
+      "invalid_settings": "Quellen, Einheiten und Zahlenbereiche prüfen.",
+
+      "source_missing": "Eine Quelle existiert nicht.",
+
+      "self_reference": "SCC-Ausgänge sind keine Eingangsquellen.",
+
+      "battery_pair_required": "Batterieleistung und SOC gemeinsam auswählen oder beide weglassen.",
+
+      "identity_changed": "Für eine andere Wallbox-Messpaketquelle einen neuen Eintrag anlegen.",
+
+      "source_unit_invalid": "Die SOC-Quelle muss Prozent liefern.",
+
+      "pv_source_required": "Die SOC-Stromregeln benötigen eine PV-Erzeugungsquelle.",
+
+      "target_source_required": "Für Automatik eine Hausbatterie-Zielquelle wählen.",
+
+      "generic_sources_required": "Bei Einzelentitäten alle sechs Rückmeldungen wählen.",
+
+      "stop_before_setup": "Zuerst die SCC-Ladung stoppen und auf bestätigten Stillstand warten.",
+
+      "duplicate_vehicle": "Fahrzeugname ist bereits vorhanden.",
+
+      "invalid_vehicle_name": "Bitte einen eindeutigen Fahrzeugnamen wählen.",
+
+      "invalid_vehicle_source": "Ungültige Fahrzeugquelle.",
+
+      "invalid_vehicle_identity": "Bitte den Erkennungswert angeben.",
+
+      "control_confirmation_required": "Ausgangszuordnung und exklusive Steuerung prüfen: control_confirmation_required",
+
+      "duplicate_output": "Ausgangszuordnung und exklusive Steuerung prüfen: duplicate_output",
+
+      "output_already_owned": "Ausgangszuordnung und exklusive Steuerung prüfen: output_already_owned",
+
+      "output_options_invalid": "Ausgangszuordnung und exklusive Steuerung prüfen: output_options_invalid",
+
+      "output_current_invalid": "Ausgangszuordnung und exklusive Steuerung prüfen: output_current_invalid",
+
+      "invalid_output": "Ausgangszuordnung und exklusive Steuerung prüfen: invalid_output"
+
+    },
+
+    "abort": {
+
+      "stop_before_setup": "Zuerst die SCC-Ladung stoppen und auf bestätigten Stillstand warten."
+
+    }
+
+  },
+
+  "entity": {
+
+    "sensor": {
+
+      "action": {
+
+        "name": "Vorgeschlagene Aktion"
+
+      },
+
+      "reason": {
+
+        "name": "Entscheidungsgrund"
+
+      },
+
+      "proposed_current": {
+
+        "name": "Vorgeschlagener Strom"
+
+      },
+
+      "actual_current": {
+
+        "name": "Bestätigte Wallbox-Stromeinstellung"
+
+      },
+
+      "available_power": {
+
+        "name": "Berechneter Überschuss"
+
+      },
+
+      "comparison": {
+
+        "name": "Vergleich mit bestehendem Sollstrom"
+
+      }
+
+    }
+
+  },
+
+  "selector": {
+
+    "target_mode": {
+
+      "options": {
+
+        "curve": "PV · Hausbatterie-SOC-Kurven",
+
+        "surplus": "Einfacher Überschuss"
+
+      }
+
+    },
+
+    "feedback_mode": {
+
+      "options": {
+
+        "goe": "go-e API v2",
+
+        "entities": "HA-Einzelentitäten"
+
+      }
+
+    }
+
+  }
+
+}
+
