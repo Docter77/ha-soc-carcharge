@@ -123,6 +123,7 @@ def build(output, root=ROOT, require_publish_ready=False):
     source["pyproject.toml"] = (root / "pyproject.toml").read_bytes()
     source["hacs.json"] = (root / "hacs.json").read_bytes()
     source[".gitignore"] = (root / ".gitignore").read_bytes()
+    source["index.html"] = (root / "index.html").read_bytes()
     screen(source)
     output.mkdir(parents=True, exist_ok=True)
     result = {
