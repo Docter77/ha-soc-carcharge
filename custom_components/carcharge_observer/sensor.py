@@ -1,0 +1,81 @@
+"""Diagnostic sensors shared by observation and opt-in control."""
+
+from homeassistant.components.sensor import SensorEntity
+from dataclasses import asdict
+from homeassistant.helpers.entity import DeviceInfo, EntityCategory
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from .settings import DOMAIN, VERSION, REQUIRED, OPTIONAL
+
+SENSORS = {
+    "action": None,
+    "reason": None,
+    "proposed_current": "A",
+    "actual_current": "A",
+    "available_power": "W",
+    "comparison": None,
+}
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    async_add_entities(ObserverSensor(entry, key, unit) for key, unit in SENSORS.items())
+
+
+class ObserverSensor(CoordinatorEntity, SensorEntity):
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, entry, key, unit):
+        super().__init__(entry.runtime_data)
+        self.key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_translation_key = key
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name="SCC",
+            manufacturer="SCC",
+            model="Configured control" if self.coordinator.settings.get("control_enabled") else "Read-only observation",
+        )
+
+    @property
+    def native_value(self):
+        return self.coordinator.data.get(self.key) if self.coordinator.data else None
+
+    @property
+    def extra_state_attributes(self):
+        if self.key == "reason":
+            data = self.coordinator.data or {}
+            return {
+                "observation_only": not self.coordinator.settings.get("control_enabled", False),
+                "observer_version": VERSION,
+                "feedback_mode": self.coordinator.settings["feedback_mode"],
+                "source_issues": data.get("issues", []),
+                "control_status": data,
+                "policy": asdict(self.coordinator.policy),
+                "sources": {k: self.coordinator.settings[k] for k in REQUIRED + OPTIONAL},
+                "grid_import_positive": self.coordinator.settings["grid_import_positive"],
+                "battery_charge_positive": self.coordinator.settings["battery_charge_positive"],
+                "pv_command": data.get("pv_command", "—"),
+                **{
+                    k: data.get(k)
+                    for k in (
+                        "current_stage_start_pct",
+                        "current_stage_mid_pct",
+                        "current_stage_full_pct",
+                        "physical_budget_w",
+                        "surplus_raw_w",
+                        "surplus_fast_w",
+                        "surplus_slow_w",
+                        "pv_on_w",
+                        "pv_off_w",
+                        "effective_target_pct",
+                        "target_input_pct",
+                        "full_battery_active",
+                        "reserve_blocked",
+                        "current_target_pending",
+                        "next_check_at",
+                        "data_held",
+                    )
+                },
+            }
+        return {"observation_only": not self.coordinator.settings.get("control_enabled", False)}

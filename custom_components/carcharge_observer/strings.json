@@ -1,0 +1,290 @@
+{
+  "title": "SCC – SOC CarCharge",
+  "config": {
+    "step": {
+      "user": {
+        "title": "SCC – SOC CarCharge",
+        "description": "SCC: map existing HA inputs and optional charger outputs. Observation is the default. Disable the previous charger automation before enabling control. Installation and restart never start charging. Manage vehicles in a separate step.",
+        "data": {
+          "feedback_entity": "go-e snapshot or measured EV power (W/kW)",
+          "grid_entity": "Grid power at the home connection (W/kW, any manufacturer)",
+          "cable_entity": "Cable current limit (A)",
+          "hardware_entity": "Charger current limit (A)",
+          "battery_power_entity": "House battery power (optional)",
+          "battery_soc_entity": "House battery SOC (optional)",
+          "existing_target_entity": "Existing controller target (A, optional)",
+          "grid_import_positive": "Positive grid value means import",
+          "battery_charge_positive": "Positive battery value means charging",
+          "max_current_a": "Maximum proposed current (A)",
+          "margin_w": "Surplus margin (W)",
+          "start_delay_s": "Start qualification (s)",
+          "stop_delay_s": "Low surplus grace period (s)",
+          "data_grace_s": "Missing data: notice after (s); no surplus-loss stop",
+          "power_max_age_s": "Maximum power data age (s)",
+          "charger_max_age_s": "Maximum charger data age (s)",
+          "power_max_skew_s": "Maximum timestamp difference (s)",
+          "reserve_pct": "Battery reserve (%)",
+          "record_replay": "Record up to 256 normalized decisions in memory",
+          "pv_entity": "PV generation (W/kW, optional; display only)",
+          "reserve_restart_gap_pct": "Reserve: restart margin (percentage points)",
+          "full_battery_soc_pct": "Full battery: entry SOC (%)",
+          "full_battery_release_gap_pct": "Full battery: release margin (percentage points)",
+          "current_change_delay_s": "Stable current target before adjustment (s)",
+          "battery_target_entity": "Dynamic target SOC source (optional, %)",
+          "target_soc_pct": "Static target SOC if no source (%)",
+          "target_offset_pct": "Target SOC offset (percentage points)",
+          "battery_min_soc_pct": "House battery minimum SOC (%)",
+          "battery_max_soc_pct": "Achievable maximum SOC (%)",
+          "curve_scale": "PV On / PV Off curve power scale",
+          "battery_charge_limit_w": "House battery charge acceptance limit (W)",
+          "target_max_age_s": "Maximum dynamic target age (s)",
+          "surplus_fast_tau_s": "Fast time constant for current (s)",
+          "surplus_slow_tau_s": "Slow time constant for On/Off (s)",
+          "battery_power_is_dc": "Battery meter is on DC side",
+          "battery_conversion_efficiency": "Battery DC/AC conversion efficiency (0.5–1)",
+          "min_current_a": "Minimum charging current (A)",
+          "one_phase_max_current_a": "Single-phase current maximum (A)",
+          "three_phase_max_current_a": "Three-phase current maximum (A)",
+          "inverter_ac_limit_w": "Shared inverter AC power ceiling (W)",
+          "battery_discharge_limit_w": "Permitted battery discharge ceiling, AC (W)",
+          "pv_power_is_dc": "PV generation meter is DC-side",
+          "pv_conversion_efficiency": "PV DC/AC efficiency (0.5–1)",
+          "discharge_limit_entity": "Dynamic battery discharge ceiling, AC (W/kW, optional)",
+          "target_mode": "Target strategy",
+          "feedback_mode": "Charger input",
+          "connected_entity": "Vehicle connected (on/off; entity mode)",
+          "allowed_entity": "Confirmed charging permission (on/off; entity mode)",
+          "fault_entity": "Charger fault (on = fault; entity mode)",
+          "current_entity": "Confirmed current setting (A; entity mode)",
+          "phases_entity": "Confirmed active phases (1/3; entity mode)",
+          "voltage_entity": "Sum of active L-N voltages (V; entity mode)",
+          "control_enabled": "Enable real wallbox control (default: observation only)",
+          "exclusive_control_confirmed": "Previous charger automation disabled; SCC is the only writer",
+          "allow_output": "Charge permission output (switch/select)",
+          "current_output": "Current output (number, A)",
+          "phase_output": "Phase output (select)",
+          "allow_on": "Select option: allow charging",
+          "allow_off": "Select option: stop charging",
+          "phase_one": "Select option: 1 phase",
+          "phase_three": "Select option: 3 phases",
+          "pv_peak_w": "PV array size (Wp)",
+          "configure_vehicles": "Manage vehicles after this step"
+        },
+        "data_description": {
+          "battery_target_entity": "Target used by both threshold curves; when configured but missing hold last budget, never silently use the fixed target.",
+          "feedback_entity": "Entity mode: actual EV power. Reads existing states only. Sources must provide actual report timestamps."
+        }
+      },
+      "vehicles": {
+        "title": "Vehicles",
+        "description": "Add any vehicle with its own optional SOC and identity source. Finish saves all changes.",
+        "data": {
+          "action": "Action"
+        }
+      },
+      "vehicle": {
+        "title": "Configure vehicle",
+        "description": "SOC is optional (%). Without SOC: phase, current, on/off. Automatic identity must uniquely associate this car with this charger; home or charging elsewhere is insufficient. Select the car manually before Start if only a charging flag or no unique identity is available. Missing data never selects a different car.",
+        "data": {
+          "name": "Vehicle name",
+          "soc_entity": "SOC source (optional, %)",
+          "identity_entity": "Unique identity at this charger (optional)",
+          "identity_value": "State value when this vehicle is detected"
+        }
+      },
+      "remove_vehicle": {
+        "title": "Remove vehicle?",
+        "data": {
+          "confirm": "Confirm removal"
+        }
+      }
+    },
+    "error": {
+      "invalid_settings": "Check sources, units and numeric limits.",
+      "source_missing": "A source does not exist.",
+      "self_reference": "SCC outputs cannot be inputs.",
+      "battery_pair_required": "Select both battery power and SOC, or neither.",
+      "identity_changed": "Create another entry to change the charger snapshot source.",
+      "source_unit_invalid": "The SOC source must report percent.",
+      "pv_source_required": "SOC current rules require a PV generation source.",
+      "target_source_required": "Select a house-battery target source for automatic mode.",
+      "generic_sources_required": "Select all six feedback entities in entity mode.",
+      "stop_before_setup": "Stop the SCC session and wait for confirmed standstill first.",
+      "duplicate_vehicle": "Vehicle name already exists.",
+      "invalid_vehicle_name": "Choose a unique vehicle name.",
+      "invalid_vehicle_source": "Invalid vehicle source.",
+      "invalid_vehicle_identity": "Enter the identity state value.",
+      "control_confirmation_required": "Check output mapping and exclusive ownership: control_confirmation_required",
+      "duplicate_output": "Check output mapping and exclusive ownership: duplicate_output",
+      "output_already_owned": "Check output mapping and exclusive ownership: output_already_owned",
+      "output_options_invalid": "Check output mapping and exclusive ownership: output_options_invalid",
+      "output_current_invalid": "Check output mapping and exclusive ownership: output_current_invalid",
+      "invalid_output": "Check output mapping and exclusive ownership: invalid_output"
+    },
+    "abort": {
+      "already_configured": "This source is already configured.",
+      "stop_before_setup": "Stop the SCC session and wait for confirmed standstill first."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SCC – SOC CarCharge",
+        "description": "SCC: map existing HA inputs and optional charger outputs. Observation is the default. Disable the previous charger automation before enabling control. Installation and restart never start charging. Manage vehicles in a separate step.",
+        "data": {
+          "feedback_entity": "go-e snapshot or measured EV power (W/kW)",
+          "grid_entity": "Grid power at the home connection (W/kW, any manufacturer)",
+          "cable_entity": "Cable current limit (A)",
+          "hardware_entity": "Charger current limit (A)",
+          "battery_power_entity": "House battery power (optional)",
+          "battery_soc_entity": "House battery SOC (optional)",
+          "existing_target_entity": "Existing controller target (A, optional)",
+          "grid_import_positive": "Positive grid value means import",
+          "battery_charge_positive": "Positive battery value means charging",
+          "max_current_a": "Maximum proposed current (A)",
+          "margin_w": "Surplus margin (W)",
+          "start_delay_s": "Start qualification (s)",
+          "stop_delay_s": "Low surplus grace period (s)",
+          "data_grace_s": "Missing data: notice after (s); no surplus-loss stop",
+          "power_max_age_s": "Maximum power data age (s)",
+          "charger_max_age_s": "Maximum charger data age (s)",
+          "power_max_skew_s": "Maximum timestamp difference (s)",
+          "reserve_pct": "Battery reserve (%)",
+          "record_replay": "Record up to 256 normalized decisions in memory",
+          "pv_entity": "PV generation (W/kW, optional; display only)",
+          "reserve_restart_gap_pct": "Reserve: restart margin (percentage points)",
+          "full_battery_soc_pct": "Full battery: entry SOC (%)",
+          "full_battery_release_gap_pct": "Full battery: release margin (percentage points)",
+          "current_change_delay_s": "Stable current target before adjustment (s)",
+          "battery_target_entity": "Dynamic target SOC source (optional, %)",
+          "target_soc_pct": "Static target SOC if no source (%)",
+          "target_offset_pct": "Target SOC offset (percentage points)",
+          "battery_min_soc_pct": "House battery minimum SOC (%)",
+          "battery_max_soc_pct": "Achievable maximum SOC (%)",
+          "curve_scale": "PV On / PV Off curve power scale",
+          "battery_charge_limit_w": "House battery charge acceptance limit (W)",
+          "target_max_age_s": "Maximum dynamic target age (s)",
+          "surplus_fast_tau_s": "Fast time constant for current (s)",
+          "surplus_slow_tau_s": "Slow time constant for On/Off (s)",
+          "battery_power_is_dc": "Battery meter is on DC side",
+          "battery_conversion_efficiency": "Battery DC/AC conversion efficiency (0.5–1)",
+          "min_current_a": "Minimum charging current (A)",
+          "one_phase_max_current_a": "Single-phase current maximum (A)",
+          "three_phase_max_current_a": "Three-phase current maximum (A)",
+          "inverter_ac_limit_w": "Shared inverter AC power ceiling (W)",
+          "battery_discharge_limit_w": "Permitted battery discharge ceiling, AC (W)",
+          "pv_power_is_dc": "PV generation meter is DC-side",
+          "pv_conversion_efficiency": "PV DC/AC efficiency (0.5–1)",
+          "discharge_limit_entity": "Dynamic battery discharge ceiling, AC (W/kW, optional)",
+          "target_mode": "Target strategy",
+          "feedback_mode": "Charger input",
+          "connected_entity": "Vehicle connected (on/off; entity mode)",
+          "allowed_entity": "Confirmed charging permission (on/off; entity mode)",
+          "fault_entity": "Charger fault (on = fault; entity mode)",
+          "current_entity": "Confirmed current setting (A; entity mode)",
+          "phases_entity": "Confirmed active phases (1/3; entity mode)",
+          "voltage_entity": "Sum of active L-N voltages (V; entity mode)",
+          "control_enabled": "Enable real wallbox control (default: observation only)",
+          "exclusive_control_confirmed": "Previous charger automation disabled; SCC is the only writer",
+          "allow_output": "Charge permission output (switch/select)",
+          "current_output": "Current output (number, A)",
+          "phase_output": "Phase output (select)",
+          "allow_on": "Select option: allow charging",
+          "allow_off": "Select option: stop charging",
+          "phase_one": "Select option: 1 phase",
+          "phase_three": "Select option: 3 phases",
+          "pv_peak_w": "PV array size (Wp)",
+          "configure_vehicles": "Manage vehicles after this step"
+        },
+        "data_description": {
+          "battery_target_entity": "Target used by both threshold curves; when configured but missing hold last budget, never silently use the fixed target.",
+          "feedback_entity": "Entity mode: actual EV power. Reads existing states only. Sources must provide actual report timestamps."
+        }
+      },
+      "vehicles": {
+        "title": "Vehicles",
+        "description": "Add any vehicle with its own optional SOC and identity source. Finish saves all changes.",
+        "data": {
+          "action": "Action"
+        }
+      },
+      "vehicle": {
+        "title": "Configure vehicle",
+        "description": "SOC is optional (%). Without SOC: phase, current, on/off. Automatic identity must uniquely associate this car with this charger; home or charging elsewhere is insufficient. Select the car manually before Start if only a charging flag or no unique identity is available. Missing data never selects a different car.",
+        "data": {
+          "name": "Vehicle name",
+          "soc_entity": "SOC source (optional, %)",
+          "identity_entity": "Unique identity at this charger (optional)",
+          "identity_value": "State value when this vehicle is detected"
+        }
+      },
+      "remove_vehicle": {
+        "title": "Remove vehicle?",
+        "data": {
+          "confirm": "Confirm removal"
+        }
+      }
+    },
+    "error": {
+      "invalid_settings": "Check sources, units and numeric limits.",
+      "source_missing": "A source does not exist.",
+      "self_reference": "SCC outputs cannot be inputs.",
+      "battery_pair_required": "Select both battery power and SOC, or neither.",
+      "identity_changed": "Create another entry to change the charger snapshot source.",
+      "source_unit_invalid": "The SOC source must report percent.",
+      "pv_source_required": "SOC current rules require a PV generation source.",
+      "target_source_required": "Select a house-battery target source for automatic mode.",
+      "generic_sources_required": "Select all six feedback entities in entity mode.",
+      "stop_before_setup": "Stop the SCC session and wait for confirmed standstill first.",
+      "duplicate_vehicle": "Vehicle name already exists.",
+      "invalid_vehicle_name": "Choose a unique vehicle name.",
+      "invalid_vehicle_source": "Invalid vehicle source.",
+      "invalid_vehicle_identity": "Enter the identity state value.",
+      "control_confirmation_required": "Check output mapping and exclusive ownership: control_confirmation_required",
+      "duplicate_output": "Check output mapping and exclusive ownership: duplicate_output",
+      "output_already_owned": "Check output mapping and exclusive ownership: output_already_owned",
+      "output_options_invalid": "Check output mapping and exclusive ownership: output_options_invalid",
+      "output_current_invalid": "Check output mapping and exclusive ownership: output_current_invalid",
+      "invalid_output": "Check output mapping and exclusive ownership: invalid_output"
+    },
+    "abort": {
+      "stop_before_setup": "Stop the SCC session and wait for confirmed standstill first."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "action": {
+        "name": "Proposed action"
+      },
+      "reason": {
+        "name": "Decision reason"
+      },
+      "proposed_current": {
+        "name": "Proposed current"
+      },
+      "actual_current": {
+        "name": "Confirmed charger current setting"
+      },
+      "available_power": {
+        "name": "Calculated surplus"
+      },
+      "comparison": {
+        "name": "Comparison with existing target"
+      }
+    }
+  },
+  "selector": {
+    "target_mode": {
+      "options": {
+        "curve": "PV · house-battery SOC curves",
+        "surplus": "Basic surplus"
+      }
+    },
+    "feedback_mode": {
+      "options": {
+        "goe": "go-e API v2",
+        "entities": "HA entities"
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+from homeassistant.components.select import SelectEntity
+from .controls import ControlEntity
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    if entry.runtime_data.settings.get("control_enabled"):
+        async_add_entities(
+            [
+                ControlSelect(entry, "mode", "Lademodus", {"MAN": "MAN", "AUTO": "AUTO"}),
+                ControlSelect(entry, "phase", "Phasen", {"1 PH": "1 PH", "3 PH": "3 PH", "AUTO": "AUTO"}),
+                ControlSelect(
+                    entry,
+                    "vehicle",
+                    "Fahrzeug",
+                    {
+                        "Automatisch": "auto",
+                        "Ohne SOC": "none",
+                        **{p["name"]: p["id"] for p in entry.runtime_data.settings["vehicle_profiles"]},
+                    },
+                ),
+            ]
+        )
+
+
+class ControlSelect(ControlEntity, SelectEntity):
+    def __init__(self, entry, key, name, choices):
+        super().__init__(entry, key, name)
+        self.choices = choices
+        self._attr_options = list(choices)
+
+    @property
+    def current_option(self):
+        return next((k for k, v in self.choices.items() if v == self.coordinator.prefs[self.key]), None)
+
+    async def async_select_option(self, option):
+        if option not in self.choices:
+            raise ValueError("invalid_option")
+        await self.coordinator.preference(self.key, self.choices[option])
