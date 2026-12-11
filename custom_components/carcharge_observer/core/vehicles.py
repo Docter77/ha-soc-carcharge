@@ -1,0 +1,58 @@
+"""Vehicle identity resolution; never mix SOCs or silently select another car."""
+import re
+from dataclasses import dataclass
+
+
+def profiles(raw):
+    if not isinstance(raw, list) or len(raw) > 12:
+        raise ValueError("invalid_vehicle_profiles")
+    result = []
+    for p in raw:
+        if not isinstance(p, dict) or set(p) != {"id", "name", "soc_entity", "identity_entity", "identity_value"}:
+            raise ValueError("invalid_vehicle_profile")
+        if not isinstance(p["id"], str) or p["id"] in ("auto", "none") or not re.fullmatch(r"[a-z0-9_]{1,40}", p["id"]):
+            raise ValueError("invalid_vehicle_id")
+        if not isinstance(p["name"], str) or not 1 <= len(p["name"].strip()) <= 60 or p["name"] in ("Automatisch", "Ohne SOC"):
+            raise ValueError("invalid_vehicle_name")
+        for k, domains in (("soc_entity", "sensor|number"), ("identity_entity", "sensor|binary_sensor|switch|input_boolean")):
+            if not isinstance(p[k], str) or p[k] and not re.fullmatch(r"(?:" + domains + r")\.[a-z0-9_]+", p[k]):
+                raise ValueError("invalid_vehicle_source")
+        if not isinstance(p["identity_value"], str) or not p["identity_value"] or len(p["identity_value"]) > 80:
+            raise ValueError("invalid_vehicle_identity")
+        result.append(dict(p))
+    if len({p["id"] for p in result}) != len(result) or len({p["name"].strip().casefold() for p in result}) != len(result):
+        raise ValueError("duplicate_vehicle")
+    return result
+
+
+@dataclass(frozen=True)
+class Identity:
+    profile_id: str | None
+    manual: bool = False
+
+
+def resolve(profile_list, selection, detected, *, locked=None):
+    known = {p["id"] for p in profile_list}
+    active = set(detected)
+    if not active <= known or len(active) > 1:
+        raise ValueError("vehicle_identity_ambiguous")
+    if locked:
+        if locked.profile_id is None:
+            return locked  # Explicit no-SOC session never borrows a detected car's SOC.
+        if active and active != {locked.profile_id}:
+            raise ValueError("vehicle_identity_conflict")
+        if not locked.manual and active != {locked.profile_id}:
+            raise ValueError("vehicle_identity_missing")
+        return locked
+    if selection == "none":
+        return Identity(None, True)
+    if selection == "auto":
+        if len(active) != 1:
+            raise ValueError("vehicle_identity_missing")
+        return Identity(next(iter(active)), False)
+    if selection not in known:
+        raise ValueError("unknown_vehicle")
+    if active and active != {selection}:
+        raise ValueError("vehicle_identity_conflict")
+    # Explicit selection is the user's confirmation of the connected vehicle.
+    return Identity(selection, True)
