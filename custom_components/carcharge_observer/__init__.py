@@ -4,8 +4,11 @@ from pathlib import Path
 
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
+from homeassistant.helpers import config_validation as cv
 from .runtime import Runtime
-from .settings import validate
+from .settings import DOMAIN, validate
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SELECT]
 
