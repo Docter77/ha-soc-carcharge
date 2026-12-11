@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>SCC BETA · Ladelabor</title>
+  <style>
+    :root{color-scheme:dark;--primary-text-color:#e7f2fa;--secondary-text-color:#a6becb;--divider-color:#345564;--ha-card-background:#102a38;--card-background-color:#0b202c}
+    *{box-sizing:border-box}body{margin:0;background:#071923;color:var(--primary-text-color);font-family:system-ui,sans-serif}main{max-width:1450px;margin:auto;padding:24px}header{padding:10px 0 24px}h1{font-size:clamp(25px,4vw,40px);margin:8px 0}p{line-height:1.55;max-width:1000px}a{color:#71d6ff}.badge{display:inline-block;padding:5px 10px;border:1px solid #dcb967;border-radius:20px;color:#edca7d;font-size:12px;letter-spacing:1px}.note{border-left:3px solid #68d5be;padding:10px 15px;background:#102d38;border-radius:5px}.links{display:flex;gap:20px;flex-wrap:wrap;font-size:14px}@media(max-width:600px){main{padding:12px}}
+  </style>
+  <script type="module" src="./frontend/carcharge-simulator-ui-v6.mjs"></script>
+</head>
+<body><main>
+  <header>
+    <span class="badge">BETA 0.0.8b1 · NUR SIMULATION</span>
+    <h1>SCC · Dein virtuelles Ladelabor</h1>
+    <p>PV-Leistung, Hausverbrauch, Hausbatterie-SOC und Auto-SOC frei verändern. Teste SOC-Kurven, Reserve, Wolken und Phasenwechsel, ohne Home Assistant oder eine echte Wallbox zu verbinden.</p>
+    <p class="note">Die vier Werte findest du unter <strong>Umgebung und Störungen</strong>. Eingaben werden beim Verlassen des Feldes übernommen. Starte die Simulation und stelle die virtuelle Zeit mit +1 / +10 / +30 Minuten weiter. Die Hausbatterie bleibt hier eine bewusst verstellbare Testvorgabe; der Auto-SOC steigt beim virtuellen Laden. Dies ist ein vereinfachtes Regelungsmodell, keine Vorhersage deiner Anlage.</p>
+    <nav class="links"><a href="https://github.com/Docter77/ha-soc-carcharge">Integration auf GitHub</a><a href="https://github.com/Docter77/ha-soc-carcharge/releases/tag/v0.0.8b1">BETA herunterladen</a><a href="https://github.com/Docter77/ha-soc-carcharge/blob/main/docs/INSTALL_DE.md">Installation</a></nav>
+  </header>
+  <carcharge-soc-simulator></carcharge-soc-simulator>
+  <noscript>Für die rein lokale Berechnung im Browser muss JavaScript aktiviert sein.</noscript>
+</main></body>
+</html>

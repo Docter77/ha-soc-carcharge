@@ -2,7 +2,9 @@
 
 **BETA 0.0.8b1 · experimental · physical charger acceptance still pending.**
 
-[Beta download](https://github.com/Docter77/ha-soc-carcharge/releases/tag/v0.0.8b1) · [Deutsche Installation](docs/INSTALL_DE.md) · [Report an issue](https://github.com/Docter77/ha-soc-carcharge/issues)
+[Online simulator](https://docter77.github.io/ha-soc-carcharge/) · [Beta download](https://github.com/Docter77/ha-soc-carcharge/releases/tag/v0.0.8b1) · [Deutsche Installation](docs/INSTALL_DE.md) · [Report an issue](https://github.com/Docter77/ha-soc-carcharge/issues)
+
+Try the browser-only laboratory without installing HA: adjust PV power, house consumption, house-battery SOC and vehicle SOC under **Umgebung und Störungen**, then advance virtual time. The house-battery SOC is a test input in this laboratory; it is not a physical storage forecast. No connection to a charger or HA is possible from the public simulator.
 
 SCC charges an electric vehicle around a **house-battery target SOC**. Separate PV On/PV Off curves and an offset prioritize storage below target. Fast filtering adjusts current; Slow filtering stabilizes start, HOLD and stop decisions. Basic surplus operation and manual charging are also available.
 
