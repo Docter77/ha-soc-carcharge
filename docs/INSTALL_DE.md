@@ -1,0 +1,39 @@
+# SCC BETA installieren
+
+**Version 0.0.8b1 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
+
+1. In HACS die benutzerdefinierten Repositorys öffnen. `https://github.com/Docter77/ha-soc-carcharge` hinzufügen, Kategorie **Integration**.
+2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b1** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
+3. Unter Einstellungen → Geräte & Dienste die Integration **SCC – SOC CarCharge** hinzufügen.
+4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
+5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
+
+## Bedienseite
+
+In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
+
+`/carcharge_observer_static/carcharge-debug-card-v13.js`
+
+Dann eine manuelle Karte hinzufügen:
+
+```yaml
+type: custom:carcharge-integration-dashboard
+```
+
+Die Reiter enthalten Bedienung, getrenntes Ladelabor, Diagnose, Einrichtung und Informationen. Im Beobachtungsmodus bleibt die Bedienung eine gekennzeichnete Simulation. Erst bei ausdrücklich aktivierter Steuerung bedient sie die SCC-Entitäten. Die Einrichtung erfolgt über die nativen HA-Optionen.
+
+## Erster echter MAN-Test
+
+Den bisherigen Laderegler für diese Wallbox vorher deaktivieren. **Nie zwei Regler gleichzeitig schreiben lassen.** Vorhandene unabhängige Schutzfunktionen erhalten.
+
+In den Optionen die tatsächlichen Ausgänge für Ladefreigabe, Strom und Phasen sowie deren Bestätigungsquellen zuordnen. Exklusive Zuständigkeit bestätigen und Steuerung aktivieren. Das startet noch keine Ladung.
+
+Das richtige Fahrzeug wählen, MAN und zunächst 1 PH mit dem erlaubten Mindeststrom einstellen. Start auslösen, den realen Ladevorgang prüfen und anschließend Stopp mit bestätigter Stromfreiheit prüfen. Erst danach weitere Funktionen testen. Ohne Fahrzeug-SOC erfolgt MAN über Phase, Strom und Start/Stopp; bei konfiguriertem SOC wird nur der ausgewählte Fahrzeugwert verwendet.
+
+Automatische Phasenwechsel liegen mindestens sechs Minuten auseinander. Manuelle Wechsel umgehen diese Frist, aber nie Stopp, Stromfreiheit und Bestätigung. Phasenwechsel nur mit dafür geeigneter Hardware testen.
+
+Bei kurzen Aussetzern der PV-/Batterieleistungswerte hält SCC die letzte gültige Regelung und meldet längere Lücken. Fehlende Leistungsdaten erzeugen keine zusätzliche Ladepause. Fehlerhafte Wallboxrückmeldungen oder ein fehlender konfigurierter Fahrzeug-SOC sind davon getrennt.
+
+Vor Entfernen, Umkonfigurieren oder Neuladen eine von SCC gesteuerte Ladung stoppen und die Bestätigung abwarten. Nach einem unterbrochenen eigenen Ladevorgang versucht SCC einen bestätigten Stopp, keinen automatischen Neustart.
+
+Weitere Einzelheiten: [englische Installation](INSTALL.md), [Eingangswerte](INPUTS.md), [Regelverhalten](BEHAVIOR.md). Keine Aufnahme in den HACS-Standardkatalog und keine Hardwareabnahme behauptet.
