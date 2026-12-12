@@ -1,3 +1,19 @@
+# 0.0.8b2 — public BETA
+
+- Show genuine telemetry in the default dashboard while observing; optional laboratory stays separate.
+- Persist wallbox profile and all operating preferences in HA, with a separate target SOC per vehicle. Never restore a start intent.
+- Persist isolated preview preferences in the browser, including wallbox profile and vehicle target.
+- Support multiple PV sources, separate grid import/export, explicit input signs and an optional correctly scoped house-load display.
+- Make per-vehicle plugged-in reading assignment explicit in setup; retain manual selection for uncertain associations.
+- Accept beta version strings in dashboard readiness checks and honor the configured native current minimum.
+
+- Wait for unavailable storage-current readings and slow acknowledgements without interrupting an existing charge or increasing current. Explicit Stop and independent safety stops remain effective.
+- Confirm storage writes from actual readback even if the vendor service later reports an error; retain the write journal until acknowledged.
+- Preserve last genuine display readings through RCT data gaps with a visible hint; never substitute simulation data.
+- Wait/retry for missing outputs during HA startup without overwriting saved preferences.
+- Optional MAN battery use, SOC floor and discharge-current cap, sunrise AUTO/sunset MAN, and previous-controller interlock.
+- Dashboard v20 uses the established card element name, avoiding hot-update configuration errors.
+
 # 0.0.8b1 — public BETA
 
 - Generic vehicle profiles and explicit optional HA output mapping.
@@ -33,3 +49,6 @@
 ## 0.0.5
 
 SOC curves/current rules, MAN vehicle-SOC/direct simulation, automatic phase timing and offline whole-day scenarios. Observer remains read-only.
+
+
+Explicit running-session takeover: the Start control becomes Take over for a confirmed, fresh, already charging wallbox. This emits no start/stop output. A site may opt in with card option `auto_takeover_after_s: 3`: new slider interaction then adopts the ongoing session after 3 quiet seconds, rechecking feedback, connection, permission and measured charging power. Stop, leaving the card, entry changes or invalid feedback cancel this intent. Saved settings and HA startup never schedule takeover. Current changes retain the configured current deadline from the last current preference change.

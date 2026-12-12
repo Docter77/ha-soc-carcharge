@@ -52,7 +52,7 @@ class ObserverSensor(CoordinatorEntity, SensorEntity):
                 "source_issues": data.get("issues", []),
                 "control_status": data,
                 "policy": asdict(self.coordinator.policy),
-                "sources": {k: self.coordinator.settings[k] for k in REQUIRED + OPTIONAL},
+                "sources": {k: self.coordinator.settings[k] for k in REQUIRED + OPTIONAL} | {"pv_entities": self.coordinator.settings["pv_entities"], "grid_entities": self.coordinator.settings["grid_entities"]},
                 "grid_import_positive": self.coordinator.settings["grid_import_positive"],
                 "battery_charge_positive": self.coordinator.settings["battery_charge_positive"],
                 "pv_command": data.get("pv_command", "—"),

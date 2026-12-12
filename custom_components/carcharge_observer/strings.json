@@ -13,8 +13,8 @@
           "battery_power_entity": "House battery power (optional)",
           "battery_soc_entity": "House battery SOC (optional)",
           "existing_target_entity": "Existing controller target (A, optional)",
-          "grid_import_positive": "Positive grid value means import",
-          "battery_charge_positive": "Positive battery value means charging",
+          "grid_import_positive": "Signed grid: positive means IMPORT; off means EXPORT",
+          "battery_charge_positive": "Battery: positive means charging; off means discharging",
           "max_current_a": "Maximum proposed current (A)",
           "margin_w": "Surplus margin (W)",
           "start_delay_s": "Start qualification (s)",
@@ -68,11 +68,27 @@
           "phase_one": "Select option: 1 phase",
           "phase_three": "Select option: 3 phases",
           "pv_peak_w": "PV array size (Wp)",
-          "configure_vehicles": "Manage vehicles after this step"
+          "configure_vehicles": "Manage vehicles after this step",
+          "pv_entities": "PV generation sources (one or more, W/kW)",
+          "grid_mode": "Grid meter topology",
+          "grid_import_entity": "Separate grid import power (W/kW)",
+          "grid_export_entity": "Separate grid export power (W/kW)",
+          "house_entity": "House consumption power (optional, W/kW)",
+          "import_source_positive": "Separate import source: positive means import",
+          "export_source_positive": "Separate export source: positive means export",
+          "pv_generation_positive": "PV: positive means generation; off means negative generation",
+          "house_consumption_positive": "House: positive means consumption; off means negative consumption",
+          "house_includes_ev": "House consumption reading includes the EV charger",
+          "battery_current_output": "Battery: writable discharge current limit (A, optional)",
+          "battery_reduced_current_a": "Reduced battery discharge current in MAN (A)",
+          "external_controller_entity": "Previous-controller switch (must be off before SCC starts)"
         },
         "data_description": {
           "battery_target_entity": "Target used by both threshold curves; when configured but missing hold last budget, never silently use the fixed target.",
-          "feedback_entity": "Entity mode: actual EV power. Reads existing states only. Sources must provide actual report timestamps."
+          "feedback_entity": "Entity mode: actual EV power. Reads existing states only. Sources must provide actual report timestamps.",
+          "pv_entities": "Sum independent generators only. Do not select a total together with its components. W/kW are converted automatically; every source must be fresh.",
+          "house_entity": "Display only. SCC derives surplus from grid, charger and battery; house consumption is not subtracted again.",
+          "grid_mode": "Signed: select whole-home grid power. Separate: select import and export; the signed source is ignored."
         }
       },
       "vehicles": {
@@ -84,12 +100,16 @@
       },
       "vehicle": {
         "title": "Configure vehicle",
-        "description": "SOC is optional (%). Without SOC: phase, current, on/off. Automatic identity must uniquely associate this car with this charger; home or charging elsewhere is insufficient. Select the car manually before Start if only a charging flag or no unique identity is available. Missing data never selects a different car.",
+        "description": "Map SOC and plugged-in readings per vehicle. Match the exact documented state value. A generic connected signal does not identify this particular wallbox; use explicit vehicle selection when the association is uncertain.",
         "data": {
           "name": "Vehicle name",
           "soc_entity": "SOC source (optional, %)",
-          "identity_entity": "Unique identity at this charger (optional)",
-          "identity_value": "State value when this vehicle is detected"
+          "identity_entity": "Plugged-in reading / vehicle identity (optional)",
+          "identity_value": "Reading value meaning plugged in",
+          "identity_is_wallbox_specific": "This plugged-in signal uniquely identifies this wallbox"
+        },
+        "data_description": {
+          "identity_is_wallbox_specific": "Enable only for a unique local association. A generic connected signal can refer to another charging location; select the vehicle explicitly in that case."
         }
       },
       "remove_vehicle": {
@@ -119,7 +139,11 @@
       "output_already_owned": "Check output mapping and exclusive ownership: output_already_owned",
       "output_options_invalid": "Check output mapping and exclusive ownership: output_options_invalid",
       "output_current_invalid": "Check output mapping and exclusive ownership: output_current_invalid",
-      "invalid_output": "Check output mapping and exclusive ownership: invalid_output"
+      "invalid_output": "Check output mapping and exclusive ownership: invalid_output",
+      "invalid_pv_sources": "Choose distinct valid PV sources.",
+      "invalid_grid_mode": "Select a grid topology.",
+      "grid_source_required": "Select the signed grid source.",
+      "grid_pair_required": "Select distinct import and export sources."
     },
     "abort": {
       "already_configured": "This source is already configured.",
@@ -139,8 +163,8 @@
           "battery_power_entity": "House battery power (optional)",
           "battery_soc_entity": "House battery SOC (optional)",
           "existing_target_entity": "Existing controller target (A, optional)",
-          "grid_import_positive": "Positive grid value means import",
-          "battery_charge_positive": "Positive battery value means charging",
+          "grid_import_positive": "Signed grid: positive means IMPORT; off means EXPORT",
+          "battery_charge_positive": "Battery: positive means charging; off means discharging",
           "max_current_a": "Maximum proposed current (A)",
           "margin_w": "Surplus margin (W)",
           "start_delay_s": "Start qualification (s)",
@@ -194,11 +218,27 @@
           "phase_one": "Select option: 1 phase",
           "phase_three": "Select option: 3 phases",
           "pv_peak_w": "PV array size (Wp)",
-          "configure_vehicles": "Manage vehicles after this step"
+          "configure_vehicles": "Manage vehicles after this step",
+          "pv_entities": "PV generation sources (one or more, W/kW)",
+          "grid_mode": "Grid meter topology",
+          "grid_import_entity": "Separate grid import power (W/kW)",
+          "grid_export_entity": "Separate grid export power (W/kW)",
+          "house_entity": "House consumption power (optional, W/kW)",
+          "import_source_positive": "Separate import source: positive means import",
+          "export_source_positive": "Separate export source: positive means export",
+          "pv_generation_positive": "PV: positive means generation; off means negative generation",
+          "house_consumption_positive": "House: positive means consumption; off means negative consumption",
+          "house_includes_ev": "House consumption reading includes the EV charger",
+          "battery_current_output": "Battery: writable discharge current limit (A, optional)",
+          "battery_reduced_current_a": "Reduced battery discharge current in MAN (A)",
+          "external_controller_entity": "Previous-controller switch (must be off before SCC starts)"
         },
         "data_description": {
           "battery_target_entity": "Target used by both threshold curves; when configured but missing hold last budget, never silently use the fixed target.",
-          "feedback_entity": "Entity mode: actual EV power. Reads existing states only. Sources must provide actual report timestamps."
+          "feedback_entity": "Entity mode: actual EV power. Reads existing states only. Sources must provide actual report timestamps.",
+          "pv_entities": "Sum independent generators only. Do not select a total together with its components. W/kW are converted automatically; every source must be fresh.",
+          "house_entity": "Display only. SCC derives surplus from grid, charger and battery; house consumption is not subtracted again.",
+          "grid_mode": "Signed: select whole-home grid power. Separate: select import and export; the signed source is ignored."
         }
       },
       "vehicles": {
@@ -210,12 +250,16 @@
       },
       "vehicle": {
         "title": "Configure vehicle",
-        "description": "SOC is optional (%). Without SOC: phase, current, on/off. Automatic identity must uniquely associate this car with this charger; home or charging elsewhere is insufficient. Select the car manually before Start if only a charging flag or no unique identity is available. Missing data never selects a different car.",
+        "description": "Map SOC and plugged-in readings per vehicle. Match the exact documented state value. A generic connected signal does not identify this particular wallbox; use explicit vehicle selection when the association is uncertain.",
         "data": {
           "name": "Vehicle name",
           "soc_entity": "SOC source (optional, %)",
-          "identity_entity": "Unique identity at this charger (optional)",
-          "identity_value": "State value when this vehicle is detected"
+          "identity_entity": "Plugged-in reading / vehicle identity (optional)",
+          "identity_value": "Reading value meaning plugged in",
+          "identity_is_wallbox_specific": "This plugged-in signal uniquely identifies this wallbox"
+        },
+        "data_description": {
+          "identity_is_wallbox_specific": "Enable only for a unique local association. A generic connected signal can refer to another charging location; select the vehicle explicitly in that case."
         }
       },
       "remove_vehicle": {
@@ -245,7 +289,11 @@
       "output_already_owned": "Check output mapping and exclusive ownership: output_already_owned",
       "output_options_invalid": "Check output mapping and exclusive ownership: output_options_invalid",
       "output_current_invalid": "Check output mapping and exclusive ownership: output_current_invalid",
-      "invalid_output": "Check output mapping and exclusive ownership: invalid_output"
+      "invalid_output": "Check output mapping and exclusive ownership: invalid_output",
+      "invalid_pv_sources": "Choose distinct valid PV sources.",
+      "invalid_grid_mode": "Select a grid topology.",
+      "grid_source_required": "Select the signed grid source.",
+      "grid_pair_required": "Select distinct import and export sources."
     },
     "abort": {
       "stop_before_setup": "Stop the SCC session and wait for confirmed standstill first."
@@ -284,6 +332,12 @@
       "options": {
         "goe": "go-e API v2",
         "entities": "HA entities"
+      }
+    },
+    "grid_mode": {
+      "options": {
+        "signed": "One signed meter",
+        "separate": "Separate import and export"
       }
     }
   }

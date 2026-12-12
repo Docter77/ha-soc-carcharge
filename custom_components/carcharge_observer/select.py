@@ -3,11 +3,12 @@ from .controls import ControlEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    if entry.runtime_data.settings.get("control_enabled"):
+    if hasattr(entry.runtime_data, "preference"):
         async_add_entities(
             [
                 ControlSelect(entry, "mode", "Lademodus", {"MAN": "MAN", "AUTO": "AUTO"}),
                 ControlSelect(entry, "phase", "Phasen", {"1 PH": "1 PH", "3 PH": "3 PH", "AUTO": "AUTO"}),
+                ControlSelect(entry, "wallbox_profile", "Wallboxprofil", {"11 kW": "11 kW", "22 kW": "22 kW"}),
                 ControlSelect(
                     entry,
                     "vehicle",

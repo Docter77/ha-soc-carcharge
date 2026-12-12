@@ -1,6 +1,6 @@
 [project]
 name = "carcharge-core-prototype"
-version = "0.0.8b1"
+version = "0.0.8b2"
 license = "MIT"
 description = "SOC-guided charging with optional HA outputs and an isolated simulator"
 requires-python = ">=3.12"

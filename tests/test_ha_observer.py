@@ -136,7 +136,7 @@ class HAObserverTests(unittest.IsolatedAsyncioTestCase):
     async def test_rules_are_derived_and_not_individually_switchable(self):
         entry = await self.create(
             target_mode="curve",
-            pv_entity="sensor.test_pv",
+            pv_entities=["sensor.test_pv"],
             battery_power_entity="sensor.test_battery",
             battery_soc_entity="sensor.test_soc",
             target_enabled=False,
@@ -169,8 +169,9 @@ class HAObserverTests(unittest.IsolatedAsyncioTestCase):
             rows = [
                 r for r in entity_registry.async_get(self.hass).entities.values() if r.config_entry_id == entry.entry_id
             ]
-            self.assertEqual(len(rows), 6)
-            self.assertTrue(all(r.domain == "sensor" for r in rows))
+            self.assertEqual(len([r for r in rows if r.domain == "sensor"]), 6)
+            self.assertEqual(len([r for r in rows if r.domain in ("number", "select", "switch")]), 12)
+            self.assertFalse(any(r.domain == "button" for r in rows))
             self.assertFalse(any(domain == DOMAIN for domain in self.hass.services.async_services()))
             self.hass.states.async_set("sensor.test_grid", -4000, {"unit_of_measurement": "W"})
             await self.flush()
@@ -302,7 +303,7 @@ class HAObserverTests(unittest.IsolatedAsyncioTestCase):
         data = dict(
             entry.runtime_data.settings,
             target_mode="curve",
-            pv_entity="sensor.test_pv",
+            pv_entities=["sensor.test_pv"],
             battery_target_entity="input_number.target_soc",
             target_offset_pct=10,
             surplus_fast_tau_s=20,
@@ -498,7 +499,7 @@ class HAObserverTests(unittest.IsolatedAsyncioTestCase):
         from homeassistant.helpers import entity_registry
 
         registry = entity_registry.async_get(self.hass)
-        row = next(r for r in registry.entities.values() if r.config_entry_id == entry.entry_id)
+        row = next(r for r in registry.entities.values() if r.config_entry_id == entry.entry_id and r.domain == "sensor")
         registry.async_update_entity(row.entity_id, new_entity_id="sensor.innocent_name")
         self.hass.states.async_set("sensor.innocent_name", 123, {"unit_of_measurement": "W"})
         result = await self.hass.config_entries.flow.async_init(
@@ -649,7 +650,7 @@ class HAObserverTests(unittest.IsolatedAsyncioTestCase):
             entry = await self.create(
                 target_enabled=True,
                 soc_current_enabled=True,
-                pv_entity="sensor.test_pv",
+                pv_entities=["sensor.test_pv"],
                 discharge_limit_entity="sensor.test_limit",
                 battery_power_entity="sensor.test_battery",
                 battery_soc_entity="sensor.test_soc",

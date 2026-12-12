@@ -44,6 +44,19 @@ class Actuator:
         self.pending = None
         self.status = "starting"
 
+    def adopt(self, s, cfg):
+        """Explicit UI request to regulate an already confirmed running charge.
+
+        No output is emitted and this intent is never recovered from storage.
+        """
+        if (self.owned or not s.charger.valid(s.now, cfg) or s.charger.error
+                or not s.charger.connected or s.charger.allowed is not True
+                or not s.ev_power_w or not s.ev_power_w.valid(s.now, cfg.charger_max_age_s, 50.01, 1000000)):
+            raise ValueError("running_charge_not_confirmed")
+        self.owned = self.armed = True
+        self.pending = self.error = None
+        self.status = "charging"
+
     def stop(self):
         self.exhausted = None
         self.armed = False

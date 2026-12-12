@@ -1,0 +1,24 @@
+# SCC contributor notes
+
+- Ask the user for explicit permission before every Home Assistant restart. A general installation or access authorization does not replace this approval.
+
+- Keep the integration generic. Never commit household IPs, real vehicle identifiers, credentials or private HA configuration. Site mappings belong in that installation's private README.
+- Read README.md and docs/INPUTS.md before changing input semantics. PV sources may be multiple; never add a total to its components. Grid includes EV and storage; do not subtract household consumption twice. Preserve explicit signs and real source timestamps.
+- Keep carcharge_core and the bundled core byte-identical. Keep canonical frontend assets and their packaged copies synchronized. Include every imported asset in tools/build_release.py.
+- Live observation is genuine telemetry with no charger start/stop capability. Laboratory state stays separate. Saved preferences must never restore a running session.
+- Preserve per-vehicle SOC targets, selected vehicle, current, phases, wallbox profile and manual battery settings across reload/restart.
+- A generic Mercedes plugged-in reading is not automatically a wallbox-specific identity. Require an explicit association or manual selection; lock that selection for an owned session.
+- Only one writer may own a wallbox. Map outputs explicitly. Honor native current bounds, measured hardware/cable limits and fresh feedback; service return alone is not acknowledgement.
+- Optional battery caps require a writable A-valued entity, a journal before transport and readback. Restore only SCC's own changes; never overwrite another writer. The 0.5 A cap is not zero battery power.
+- Unavailable storage-limit telemetry must never interrupt an existing charge. Wait with the last confirmed wallbox state, without starts, current increases or phase changes. Keep explicit Stop and independent safety stops effective. Do not turn a data gap into a forced-stop timeout.
+- Failed initialization must never overwrite saved preferences. Wait/retry for unavailable mapped outputs at startup; preserve preferences even if storage cannot be read.
+- Sunrise/sunset may select AUTO/MAN but never arm an idle session. Unloading/reconfiguring an owned session requires a confirmed stop.
+- Validate with Python and Node tests, the release build and native HA tests in a disposable offline container. Never run tests against a production HA configuration. Report the scope of any real hardware validation honestly.
+
+- Continuous display calculations must work in MAN, idle and external charging without gaining actuator ownership. Keep actual AUTO decision values authoritative during an owned AUTO session.
+- Treat a user current preference separately from physical hardware/cable ceilings so reductions also honor the requested delay. Actual physical reductions remain immediate.
+- In vehicle AUTO, display the resolved vehicle and bind target edits to that profile's saved target. A shared vehicle must qualify at this installation's location. Unknown primary signals must not become a fallback car.
+- The inspected Mercedes coupler enum is 0=both ends plugged, 2=unplugged; verify provider enum documentation. Do not copy household vehicle photos/license plates into the public bundle.
+
+
+Explicit running-session takeover: the Start control becomes Take over for a confirmed, fresh, already charging wallbox. This emits no start/stop output. A site may opt in with card option `auto_takeover_after_s: 3`: new slider interaction then adopts the ongoing session after 3 quiet seconds, rechecking feedback, connection, permission and measured charging power. Stop, leaving the card, entry changes or invalid feedback cancel this intent. Saved settings and HA startup never schedule takeover. Current changes retain the configured current deadline from the last current preference change.

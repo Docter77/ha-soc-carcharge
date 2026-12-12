@@ -1,11 +1,11 @@
 # Install and commission SCC
 
-**0.0.8b1 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
+**0.0.8b2 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
 
 ## Install through HACS
 
 1. Add `https://github.com/Docter77/ha-soc-carcharge` in HACS → Custom repositories, type Integration. No catalog inclusion is claimed.
-2. Enable beta/pre-release versions in HACS and download `v0.0.8b1`. Restart Home Assistant yourself if required; SCC never restarts it.
+2. Enable beta/pre-release versions in HACS and download `v0.0.8b2`. Restart Home Assistant yourself if required; SCC never restarts it.
 3. Settings → Devices & services → Add integration → **SCC – SOC CarCharge**. The stable technical domain remains `carcharge_observer`.
 4. Choose existing measurement entities using [Measurements](INPUTS.md). Select go-e snapshots or generic feedback. Confirm units, signs and feedback meanings.
 5. Choose house-battery SOC curves or simple surplus. Enter actual inverter and current limits, including one-/three-phase limits. For a 22 kW charger, 32 A is valid only when charger, cable and installation all permit it; setup does not infer that from the charger name.
@@ -23,7 +23,7 @@ Automatic selection requires one unambiguous match. A manual selection conflicti
 
 1. Disable the previous charging writer for that wallbox: charging automations/scripts, other load controllers and competing schedules. Preserve independently reviewed safety interlocks. Keep a documented way to restore the previous controller. Only one controller may write.
 2. In SCC options select the permission output (switch/select), current output (number in A) and phase output (select). Map the actual select options to allowed/stopped and 1/3 phases. SCC does not guess arbitrary option meanings.
-3. Confirm exclusive control and enable SCC control. It starts disarmed. Source/output validation must succeed. It will not adopt an already running external charging session.
+3. Confirm exclusive control and enable SCC control. It starts disarmed. Source/output validation must succeed. It does not adopt external charging on HA startup; an explicit Take over action or newly operated slider with the optional quiet-time setting can adopt a freshly confirmed running session.
 4. Choose MAN, the correct vehicle, 1 PH and the installation's minimum permitted current. Press Start and verify the actual wallbox/car response. Press Stop and verify confirmed current-free state.
 5. Separately test current changes, selected vehicle SOC, disconnection, telemetry loss and recovery. Test phase switching only on hardware that supports it, with stop/current-free/phase confirmation.
 6. Restore observation mode or the previous controller if commissioning fails. Stop and confirm before setup changes, reload or removal. Following an interrupted owned session SCC attempts stop reconciliation, never automatic resume.
@@ -34,18 +34,18 @@ Generic output entities must actually control the selected charger, with separat
 
 HACS bundles the assets. After loading the integration, add this module in dashboard resources:
 
-`/carcharge_observer_static/carcharge-debug-card-v13.js`
+`/carcharge_observer_static/carcharge-debug-card-v20.js`
 
 Add a manual card:
 
 ```yaml
-type: custom:carcharge-integration-dashboard
+type: custom:smart-car-charge-dashboard
 ```
 
 With multiple entries select the intended instance in Diagnose, or fix the card to its configuration entry ID:
 
 ```yaml
-type: custom:carcharge-integration-dashboard
+type: custom:smart-car-charge-dashboard
 entry_id: your_configuration_entry_id
 ```
 
@@ -53,7 +53,7 @@ A missing fixed entry does not fall back to another controller. Control entities
 
 An active instance shows live Bedienung with MAN/AUTO, phase, current, vehicle target and house target/reserve. A target provided by an external sensor is displayed, with local target editing disabled. Confirmed measurements determine the display; sending a service is not treated as device confirmation. Charged energy is not invented when no energy source exists.
 
-An observation-only instance shows a clearly labeled simulation. Ladelabor always remains isolated browser simulation. The Einrichtung tab links to native HA options for sources, outputs and vehicle profiles. Resource/card registration is currently manual.
+An observation-only instance shows genuine telemetry and saved preferences without wallbox commands. The laboratory is hidden unless explicitly enabled. Ladelabor always remains isolated browser simulation. The Einrichtung tab links to native HA options for sources, outputs and vehicle profiles. Resource/card registration is currently manual.
 
 On upgrade replace the old resource URL rather than loading two card versions. Refresh the browser. Do not copy separate frontend files; they are inside the integration.
 

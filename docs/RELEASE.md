@@ -1,6 +1,6 @@
 # Release readiness
 
-Beta 0.0.8b1 is released as an experimental GitHub pre-release with HACS layout, default observation, optional native outputs and graphical HA control. It is not installed on the development household; no physical charger acceptance is claimed.
+Beta 0.0.8b2 is an experimental pre-release with default live observation, saved preferences, optional native outputs, site-qualified vehicle selection and robust storage readback. A supervised installation has reached real three-phase charging. This is partial hardware evidence; a complete independent charging/phase acceptance cycle and HACS update acceptance remain open.
 
 ## Before public preview
 
@@ -15,8 +15,8 @@ Beta 0.0.8b1 is released as an experimental GitHub pre-release with HACS layout,
 
 - Universal target generator with documented energy/forecast assumptions.
 - Verified plant adapters for battery discharge ceilings and household limits.
-- Duplicate SCC-writer checks, persistent command/restart-to-stop recovery and stop acknowledgement are isolated-tested. External-controller arbitration and hardware acceptance remain outstanding.
-- Real charger/vehicle tests on a **separate** test installation, including phases and full cycles. The existing development go-e remains permanently excluded from control.
+- Duplicate SCC-writer checks, persistent command/restart-to-stop recovery and stop acknowledgement are isolated-tested. An explicit previous-controller interlock is available; complete external-controller and hardware acceptance remain outstanding.
+- Real charger/vehicle tests on a **separate** test installation, including phases and full cycles. Never use a production configuration for automated tests; real commissioning requires explicit user authorization and site supervision.
 
 ## Verification
 

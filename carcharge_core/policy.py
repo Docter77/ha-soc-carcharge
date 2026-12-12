@@ -222,6 +222,8 @@ class Snapshot:
     vehicle_soc: Reading | None = None
     vehicle_target_soc: float = 80
     vehicle_soc_configured: bool = False
+    # Operating preference, separate from immediate physical safety limits.
+    user_current_limit_a: int | None = None
 
 
 @dataclass(frozen=True)
@@ -438,6 +440,11 @@ def evaluate(config: Config, s: Snapshot, old: Memory = Memory()) -> tuple[Decis
     limit = min(config.max_current_a, c.cable_limit_a, c.hardware_limit_a)
     if limit < config.min_current_a:
         return stop_or_block("current_limit_below_minimum")
+    if s.user_current_limit_a is not None and (
+        type(s.user_current_limit_a) is not int
+        or not config.min_current_a <= s.user_current_limit_a <= config.max_current_a
+    ):
+        return stop_or_block("user_current_limit_invalid")
     if s.mode == Mode.MANUAL:
         if (
             s.manual_session_valid is not True
@@ -624,6 +631,8 @@ def evaluate(config: Config, s: Snapshot, old: Memory = Memory()) -> tuple[Decis
             )
             if target < config.min_current_a:
                 return stop_or_block("physical_power_limit")
+    if s.user_current_limit_a is not None:
+        target = min(target, s.user_current_limit_a)
     m = replace(m, invalid_since=None)
     if target < config.min_current_a:
         m = replace(m, qualifies_since=None, current_target_a=None, current_target_since=None)

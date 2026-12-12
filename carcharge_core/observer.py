@@ -19,6 +19,7 @@ def signature(s: Snapshot, cfg: Config) -> tuple:
         s.target_source_configured,
         s.discharge_limit_configured,
         s.manual_current_a,
+        s.user_current_limit_a,
         s.manual_session_valid,
         s.target_kwh,
         s.vehicle_target_soc,

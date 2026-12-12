@@ -5,8 +5,8 @@ from .core.policy import Config
 from .outputs import validate_outputs
 
 DOMAIN = "carcharge_observer"
-VERSION = "0.0.8b1"
-REQUIRED = ("feedback_entity", "grid_entity", "cable_entity", "hardware_entity")
+VERSION = "0.0.8b2"
+REQUIRED = ("feedback_entity", "cable_entity", "hardware_entity")
 GENERIC = (
     "connected_entity",
     "allowed_entity",
@@ -15,9 +15,10 @@ GENERIC = (
     "phases_entity",
     "voltage_entity",
 )
-BOOLEAN_SOURCES = ("connected_entity", "allowed_entity", "fault_entity")
+BOOLEAN_SOURCES = ("connected_entity", "allowed_entity", "fault_entity", "external_controller_entity")
 FEEDBACK_MODES = ("goe", "entities")
 OPTIONAL = (
+    "grid_entity", "grid_import_entity", "grid_export_entity", "house_entity", "external_controller_entity",
     "battery_power_entity",
     "battery_soc_entity",
     "existing_target_entity",
@@ -28,6 +29,12 @@ OPTIONAL = (
 DERIVED = ("reserve_enabled", "full_battery_enabled", "soc_current_enabled", "target_enabled")
 TARGET_MODES = ("curve", "surplus")
 DEFAULTS = {
+    "grid_mode": "signed",
+    "import_source_positive": True,
+    "export_source_positive": True,
+    "pv_generation_positive": True,
+    "house_consumption_positive": True,
+    "house_includes_ev": True,
     "feedback_mode": "goe",
     "target_mode": "legacy",
     "grid_import_positive": True,
@@ -73,6 +80,17 @@ DEFAULTS = {
 
 def validate(raw):
     d = DEFAULTS | raw
+    pv_entities = raw.get("pv_entities", [])
+    grid_entities = raw.get("grid_entities", [])
+    for entities in (pv_entities, grid_entities):
+        if not isinstance(entities, list) or len(entities) > 32 or any(not isinstance(x, str) or not re.fullmatch(r"(?:sensor|number)\.[a-z0-9_]+", x) for x in entities) or len(set(entities)) != len(entities):
+            raise ValueError("invalid_pv_sources")
+    if not isinstance(pv_entities, list) or len(pv_entities) > 32 or len(set(pv_entities)) != len(pv_entities):
+        raise ValueError("invalid_pv_sources")
+    if any(not isinstance(x, str) or not re.fullmatch(r"(?:sensor|number)\.[a-z0-9_]+", x) for x in pv_entities):
+        raise ValueError("invalid_pv_sources")
+    if d["grid_mode"] not in ("signed", "separate"):
+        raise ValueError("invalid_grid_mode")
     for key in REQUIRED + OPTIONAL:
         value = d.get(key, "")
         if not isinstance(value, str) or (key in REQUIRED and not value):
@@ -91,6 +109,10 @@ def validate(raw):
         d[key] = value
     if d["feedback_mode"] not in FEEDBACK_MODES:
         raise ValueError("invalid_settings")
+    if d["grid_mode"] == "signed" and not (d["grid_entity"] or grid_entities):
+        raise ValueError("grid_source_required")
+    if d["grid_mode"] == "separate" and (not d["grid_import_entity"] or not d["grid_export_entity"] or d["grid_import_entity"] == d["grid_export_entity"]):
+        raise ValueError("grid_pair_required")
     if d["feedback_mode"] == "entities":
         if not all(d[k] for k in GENERIC):
             raise ValueError("generic_sources_required")
@@ -108,6 +130,7 @@ def validate(raw):
         "pv_power_is_dc",
         "battery_power_is_dc",
         "record_replay",
+        "import_source_positive", "export_source_positive", "pv_generation_positive", "house_consumption_positive", "house_includes_ev",
     ):
         if type(d[key]) is not bool:
             raise ValueError("invalid_boolean")
@@ -128,7 +151,7 @@ def validate(raw):
     d["reserve_enabled"] = d["full_battery_enabled"] = bool(d["battery_soc_entity"])
     if d["target_enabled"] and not d["battery_soc_entity"]:
         raise ValueError("battery_pair_required")
-    if d["soc_current_enabled"] and not d["pv_entity"]:
+    if d["soc_current_enabled"] and not (d["pv_entity"] or pv_entities):
         raise ValueError("pv_source_required")
     # Validate dormant settings too, so enabling a checkbox cannot revive bad input.
     Config(reserve_pct=d["reserve_pct"], reserve_restart_gap_pct=d["reserve_restart_gap_pct"])
@@ -137,7 +160,7 @@ def validate(raw):
     )
     config(d)  # all policy bounds, including finite values
     # Keep only recognized fields: no opaque credentials or hidden settings.
-    return {k: d[k] for k in (*REQUIRED, *OPTIONAL, *DEFAULTS)} | validate_outputs(raw)
+    return {k: d[k] for k in (*REQUIRED, *OPTIONAL, *DEFAULTS)} | {"pv_entities": pv_entities, "grid_entities": grid_entities} | validate_outputs(raw)
 
 
 def config(d):
@@ -187,11 +210,18 @@ def source_ids(d):
     # PV production is informational; it does not schedule policy evaluations.
     return tuple(
         dict.fromkeys(
-            d[k]
+            entity_id
+            for entity_id in (
+            [d[k]
             for k in REQUIRED + OPTIONAL
             if d[k]
             and (k not in GENERIC or d["feedback_mode"] == "entities")
             and (k not in ("pv_entity", "discharge_limit_entity") or d["soc_current_enabled"])
             and (k != "battery_target_entity" or d["target_mode"] == "curve")
+            and (k != "grid_entity" or (d["grid_mode"] == "signed" and not d["grid_entities"]))
+            and (k not in ("grid_import_entity", "grid_export_entity") or d["grid_mode"] == "separate")
+            and (k != "pv_entity" or not d["pv_entities"])
+            ] + (d["pv_entities"] if d["soc_current_enabled"] else []) + (d["grid_entities"] if d["grid_mode"] == "signed" else [])
+            )
         )
     )

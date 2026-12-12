@@ -1,4 +1,5 @@
 import {ControlModel} from './carcharge-control-model-v1.mjs';
+import {savePreviewPreferences,restorePreviewPreferences} from './carcharge-preview-preferences-v1.mjs';
 import {pvFlowView} from './carcharge-pvflow-view-v1.mjs';
 const fmt=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,7 +10,7 @@ const digital=(value,dec=0)=>{const label=Number.isFinite(value)?value.toLocaleS
 const car=`<svg viewBox="0 0 330 110" role="img" aria-label="Elektroauto"><defs><linearGradient id="body" x2="0" y2="1"><stop stop-color="#e4f4fa"/><stop offset="1" stop-color="#7c9dae"/></linearGradient></defs><ellipse cx="166" cy="96" rx="136" ry="6" fill="#030e1c" opacity=".55"/><path d="m28 66 29-8 39-35c8-7 22-10 42-10h54c20 0 37 10 55 31l33 12q24 6 24 24v9H25V76q0-7 3-10" fill="url(#body)"/><path d="m78 54 28-28h29v28zm65-28h44q27 0 48 28h-92z" fill="#19374c"/><path d="M34 69h28m210-7 21 9M141 60v27m57-27h12" fill="none" stroke="#5d7e90" stroke-width="2"/><path d="M27 81h276" stroke="#516d81" stroke-width="4"/><g fill="#10202e" stroke="#a0b7c8" stroke-width="4"><circle cx="78" cy="84" r="18"/><circle cx="252" cy="84" r="18"/></g><g fill="#8cabbf"><circle cx="78" cy="84" r="7"/><circle cx="252" cy="84" r="7"/></g></svg>`;
 
 export class SCCControl extends HTMLElement {
- constructor(){super();this.attachShadow({mode:'open'});this.model=new ControlModel();try{const saved=Number(localStorage.getItem('scc.preview.inverter-ac-w.v1'));if([6000,10000,15000,20000].includes(saved))this.model.setInverter(saved);}catch{}this.error='';this.testsOpen=false;this.running=false;this.speed=60;this._active=true;this._clock=null;this._visibility=()=>this.syncClock();}
+ constructor(){super();this.attachShadow({mode:'open'});this.model=new ControlModel();try{restorePreviewPreferences(this.model,localStorage);const saved=Number(localStorage.getItem('scc.preview.inverter-ac-w.v1'));if([6000,10000,15000,20000].includes(saved))this.model.setInverter(saved);}catch{}this.error='';this.testsOpen=false;this.running=false;this.speed=60;this._active=true;this._clock=null;this._visibility=()=>this.syncClock();}
  connectedCallback(){document.addEventListener('visibilitychange',this._visibility);this.render();this.syncClock();}
  disconnectedCallback(){clearTimeout(this._clock);this._clock=null;document.removeEventListener('visibilitychange',this._visibility);}
  set active(value){this._active=value;this.syncClock();}
@@ -18,7 +19,7 @@ export class SCCControl extends HTMLElement {
    try{this.model.step(this.speed);if(this.model.view().canStart)this.running=false;this.error='';}catch(e){this.error=e.message;this.running=false;}this.render();this.syncClock();
   },1000);
  }
- act(fn){try{fn();this.error='';}catch(e){this.error=e.message;}this.render();this.syncClock();}
+ act(fn){try{fn();savePreviewPreferences(this.model,localStorage);this.error='';}catch(e){this.error=e.message;}this.render();this.syncClock();}
  render(){
   const oldTarget=this.shadowRoot.querySelector('#house-target'),oldReserve=this.shadowRoot.querySelector('#house-reserve');const draftTarget=oldTarget?.value??this.model.settings.houseTarget,draftReserve=oldReserve?.value??this.model.settings.reserve;
   const oldDetails=this.shadowRoot.querySelector('details');if(oldDetails)this.testsOpen=oldDetails.open;

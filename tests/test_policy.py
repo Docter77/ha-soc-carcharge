@@ -244,3 +244,20 @@ class PolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CurrentPreferenceDelayTests(unittest.TestCase):
+    def test_increase_and_decrease_wait_30_seconds_without_masking_hardware_limit(self):
+        cfg=Config(max_current_a=16,current_change_delay_s=30)
+        for actual,requested in [(8,12),(12,8)]:
+            c=Charger(1000,True,True,actual,1,230,16,16)
+            snap=Snapshot(1000,Mode.MANUAL_DIRECT,c,ev_power_w=Reading(actual*230,1000),manual_current_a=requested,user_current_limit_a=requested,owner='carcharge',reconciled=True)
+            d,m=evaluate(cfg,snap)
+            self.assertEqual(d.reason,'current_stabilizing')
+            d,m=evaluate(cfg,at(snap,1029),m)
+            self.assertEqual(d.reason,'current_stabilizing')
+            d,m=evaluate(cfg,at(snap,1030),m)
+            self.assertEqual(d.current_a,requested)
+            self.assertEqual(d.action,Action.SET_CURRENT)
+        limited=replace(snap,charger=replace(c,hardware_limit_a=6))
+        self.assertEqual(evaluate(cfg,limited)[0].reason,'hardware_limit')

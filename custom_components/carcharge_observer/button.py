@@ -8,5 +8,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class ControlButton(ControlEntity, ButtonEntity):
+    @property
+    def available(self):
+        return self.key == "stop" or super().available
+
     async def async_press(self):
         await self.coordinator.command(self.key)

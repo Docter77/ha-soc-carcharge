@@ -10,26 +10,39 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = "carcharge_observer"
 ASSETS = (
-    "carcharge-debug-card-v13.js",
-    "carcharge-live-model-v1.mjs",
-    "carcharge-live-ui-v1.mjs",
-    "carcharge-visuals-v1.mjs",
-    "carcharge-pvflow-view-v2.mjs",
-    "carcharge-control-ui-v2.mjs",
-    "carcharge-control-model-v1.mjs",
-    "carcharge-pvflow-view-v1.mjs",
-    "carcharge-pvflow-battery-v1.mjs",
-    "carcharge-simulator-v6.mjs",
-    "carcharge-simulator-v7.mjs",
-    "carcharge-target-v3.mjs",
-    "carcharge-storage-plant-v1.mjs",
-    "carcharge-simulator-ui-v5.mjs",
-    "carcharge-simulator-ui-v6.mjs",
-    "carcharge-simulator-v5.mjs",
-    "carcharge-target-v2.mjs",
-    "carcharge-phase-v1.mjs",
+    'carcharge-debug-card-v13.js',
+    'carcharge-live-model-v1.mjs',
+    'carcharge-live-ui-v1.mjs',
+    'carcharge-visuals-v1.mjs',
+    'carcharge-pvflow-view-v2.mjs',
+    'carcharge-control-ui-v2.mjs',
+    'carcharge-control-model-v1.mjs',
+    'carcharge-pvflow-view-v1.mjs',
+    'carcharge-pvflow-battery-v1.mjs',
+    'carcharge-simulator-v6.mjs',
+    'carcharge-simulator-v7.mjs',
+    'carcharge-target-v3.mjs',
+    'carcharge-storage-plant-v1.mjs',
+    'carcharge-simulator-ui-v5.mjs',
+    'carcharge-simulator-ui-v6.mjs',
+    'carcharge-simulator-v5.mjs',
+    'carcharge-target-v2.mjs',
+    'carcharge-phase-v1.mjs',
+    'carcharge-debug-card-v20.js',
+    'carcharge-heating-artwork-v1.mjs',
+    'carcharge-live-model-v2.mjs',
+    'carcharge-live-model-v3.mjs',
+    'carcharge-live-model-v5.mjs',
+    'carcharge-live-ui-v2.mjs',
+    'carcharge-live-ui-v8.mjs',
+    'carcharge-mercedes-artwork-v2.mjs',
+    'carcharge-preview-preferences-v1.mjs',
+    'carcharge-pvflow-view-v4.mjs',
+    'carcharge-quiet-takeover-v1.mjs',
+    'mercedes-standard.svg',
 )
-DOCS = ("INSTALL.md", "INSTALL_DE.md", "INPUTS.md", "BEHAVIOR.md", "RELEASE.md", "SETUP_TARGET.md", "PVFLOW_ARTWORK.md")
+
+DOCS = ("INSTALL.md", "INSTALL_DE.md", "INPUTS.md", "BEHAVIOR.md", "RELEASE.md", "SETUP_TARGET.md", "PVFLOW_ARTWORK.md", "ARTWORK.md", "VEHICLE_IDENTITY.md")
 FORBIDDEN = (
     re.compile(r"\b192\.168\.\d+\.\d+\b"),
     re.compile(r"\b(?:10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+\b"),
@@ -99,7 +112,7 @@ def build(output, root=ROOT, require_publish_ready=False):
     backend = {
         p.relative_to(root).as_posix(): p.read_bytes()
         for p in component.rglob("*")
-        if p.is_file() and p.suffix in (".py", ".json", ".js", ".mjs", ".png") and "__pycache__" not in p.parts
+        if p.is_file() and p.suffix in (".py", ".json", ".js", ".mjs", ".png", ".svg") and "__pycache__" not in p.parts
     }
     for name in ASSETS:
         if (root / "frontend" / name).read_bytes() != (component / "frontend" / name).read_bytes():
@@ -118,7 +131,7 @@ def build(output, root=ROOT, require_publish_ready=False):
     source = dict(backend) | docs
     for folder in ("carcharge_core", "frontend", "tests", "tools", ".github"):
         for p in (root / folder).rglob("*"):
-            if p.is_file() and p.suffix in (".py", ".js", ".mjs", ".yml", ".yaml"):
+            if p.is_file() and p.suffix in (".py", ".js", ".mjs", ".yml", ".yaml", ".svg"):
                 source[p.relative_to(root).as_posix()] = p.read_bytes()
     source["pyproject.toml"] = (root / "pyproject.toml").read_bytes()
     source["hacs.json"] = (root / "hacs.json").read_bytes()

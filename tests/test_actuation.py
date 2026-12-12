@@ -38,6 +38,20 @@ class ActuationTests(unittest.TestCase):
         self.assertEqual(self.step(snap(101, current=10)).value, True)
         self.assertIsNone(self.step(snap(102, allowed=True, current=10, power=2300)))
 
+    def test_explicit_adoption_preserves_running_charge_without_output(self):
+        running = snap(allowed=True, current=10, power=2300)
+        self.a.adopt(running, self.cfg)
+        self.assertTrue(self.a.armed)
+        self.assertIsNone(self.step(running, current=10))
+        recovered = Actuator(self.a.journal())
+        self.assertFalse(recovered.armed)
+        self.assertEqual(recovered.status, "recovery_stop")
+
+    def test_adoption_requires_fresh_actual_charging(self):
+        for value in (snap(), snap(allowed=True), replace(snap(allowed=True, power=2300), now=200)):
+            with self.assertRaises(ValueError):
+                Actuator().adopt(value, self.cfg)
+
     def test_phase_zero_settle_ack(self):
         self.a.start(snap(), self.cfg)
         self.assertIsNone(self.step(snap(), phases=3))

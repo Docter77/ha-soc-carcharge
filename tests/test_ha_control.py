@@ -13,6 +13,72 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
     flush = base.HAObserverTests.flush
     create = base.HAObserverTests.create
 
+    async def test_native_sun_callbacks_select_modes_without_start(self):
+        with patch('homeassistant.helpers.event.async_track_sunrise', return_value=lambda: None) as rise, patch('homeassistant.helpers.event.async_track_sunset', return_value=lambda: None) as setting:
+            entry = await self.create(**self.outputs())
+            await entry.runtime_data.preference('sun_mode_switch', True)
+            await rise.call_args.args[1]()
+            self.assertEqual(entry.runtime_data.prefs['mode'], 'AUTO')
+            await setting.call_args.args[1]()
+            self.assertEqual(entry.runtime_data.prefs['mode'], 'MAN')
+            self.assertFalse(entry.runtime_data.gate.armed)
+
+    async def test_metrics_update_in_man_and_external_charge_without_commands(self):
+        opts = self.outputs() | dict(target_mode="curve", pv_entities=["sensor.test_pv"], battery_power_entity="sensor.test_battery", battery_soc_entity="sensor.test_soc")
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            entry = await self.create(**opts)
+            rt = entry.runtime_data
+            self.assertIsNotNone(rt.data["surplus_fast_w"])
+            self.assertIsNotNone(rt.data["pv_on_w"])
+            self.feedback(alw=True, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1380])
+            await self.flush()
+            self.assertEqual(rt.data["reason"], "running_charge_not_owned")
+            self.assertIsNotNone(rt.data["surplus_slow_w"])
+            self.assertFalse(rt.gate.owned)
+            call.assert_not_awaited()
+
+    async def test_auto_vehicle_display_target_updates_and_fallback_stays_without_soc(self):
+        opts = self.outputs()
+        profiles = []
+        for ident, soc in [("family_a", 42), ("family_b", 93), ("fallback", None)]:
+            if soc is not None:
+                self.hass.states.async_set("sensor."+ident+"_soc", soc, {"unit_of_measurement":"%"})
+            self.hass.states.async_set("binary_sensor."+ident+"_at_site", "on" if ident == "family_a" else "off")
+            profiles.append({"id":ident,"name":ident,"soc_entity":"sensor."+ident+"_soc" if soc is not None else "", "identity_entity":"binary_sensor."+ident+"_at_site", "identity_value":"on", "identity_is_wallbox_specific":True})
+        opts["vehicle_profiles"] = profiles
+        entry = await self.create(**opts)
+        rt = entry.runtime_data
+        self.assertEqual(rt.data["vehicle_id"], "family_a")
+        await rt.preference("vehicle_target", 87)
+        await self.flush()
+        self.assertEqual(rt.vehicle_targets["family_a"], 87)
+        self.assertEqual(rt.snapshot()[0].vehicle_target_soc, 87)
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            await rt.command("start")
+            await self.flush()
+            self.feedback(alw=True,nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+            await self.flush()
+            await rt.preference("vehicle_target",40)
+            await self.flush()
+            self.assertFalse(rt.gate.armed)
+            self.assertEqual(call.await_args.args[:2],("switch","turn_off"))
+            self.feedback()
+            await self.flush()
+        self.hass.states.async_set("binary_sensor.family_a_at_site","off")
+        self.hass.states.async_set("binary_sensor.family_b_at_site","on")
+        await self.flush()
+        self.assertEqual(rt.data["vehicle_id"],"family_b")
+        self.assertEqual(rt.data["prefs"]["vehicle_target"],80)
+        await rt.preference("vehicle_target",94)
+        await self.flush()
+        self.assertEqual(rt.vehicle_targets["family_a"],40)
+        self.assertEqual(rt.vehicle_targets["family_b"],94)
+        self.hass.states.async_set("binary_sensor.family_b_at_site","off")
+        self.hass.states.async_set("binary_sensor.fallback_at_site","on")
+        await self.flush()
+        self.assertEqual(rt.data["vehicle_id"],"fallback")
+        self.assertFalse(rt.data["vehicle_soc_configured"])
+
     def outputs(self):
         self.hass.states.async_set("switch.test_allow", "off")
         self.hass.states.async_set(
@@ -28,6 +94,23 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             phase_output="select.test_phase",
             current_change_delay_s=0,
         )
+
+    async def test_ui_adoption_retains_current_change_deadline_and_emits_no_start(self):
+        opts = self.outputs() | {"current_change_delay_s": 30}
+        entry = await self.create(**opts)
+        rt = entry.runtime_data
+        await rt.preference("mode", "MAN")
+        await rt.preference("current", 10)
+        requested = rt.last_current_request_at
+        self.feedback(alw=True, nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+        await self.flush()
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            await rt.command("start")
+            await self.flush()
+            self.assertTrue(rt.gate.owned)
+            self.assertTrue(rt.gate.armed)
+            self.assertEqual(rt.memory.current_target_since, requested)
+            call.assert_not_awaited()
 
     def feedback(self, **changes):
         self.hass.states.async_set(
@@ -48,7 +131,7 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             rows = [
                 x for x in entity_registry.async_get(self.hass).entities.values() if x.config_entry_id == entry.entry_id
             ]
-            self.assertEqual(len(rows), 15)
+            self.assertEqual(len(rows), 20)
 
     async def test_current_ack_then_start_and_stop(self):
         with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
@@ -83,6 +166,103 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(entry.runtime_data.prefs["current"], 12)
             self.assertFalse(entry.runtime_data.gate.armed)
             call.assert_not_awaited()
+
+    async def test_explicit_stop_stops_external_charge_and_attempts_with_missing_feedback(self):
+        entry = await self.create(**self.outputs())
+        rt = entry.runtime_data
+        self.feedback(alw=True, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1380])
+        await self.flush()
+        self.assertFalse(rt.gate.owned)
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            await rt.command("stop")
+            self.assertEqual(call.await_args.args[:2], ("switch", "turn_off"))
+            self.assertFalse(rt.gate.armed)
+            self.feedback()
+            await self.flush()
+            self.assertFalse(rt.gate.owned)
+            self.hass.states.async_remove("sensor.test_feedback")
+            await self.flush()
+            call.reset_mock()
+            await rt.command("stop")
+            self.assertEqual(call.await_args.args[:2], ("switch", "turn_off"))
+            self.assertFalse(rt.gate.armed)
+
+    async def test_explicit_stop_is_sent_even_if_journal_write_fails(self):
+        entry = await self.create(**self.outputs())
+        rt = entry.runtime_data
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            with patch.object(rt.store, "async_save", new_callable=AsyncMock, side_effect=OSError("test storage failure")):
+                await rt.command("stop")
+            self.assertEqual(call.await_args.args[:2], ("switch", "turn_off"))
+            self.assertFalse(rt.gate.armed)
+
+    async def test_startup_output_wait_preserves_preferences(self):
+        entry = await self.create(**self.outputs())
+        rt = entry.runtime_data
+        await rt.preference("wallbox_profile", "22 kW")
+        await rt.preference("phase", "3 PH")
+        await rt.preference("battery_soc_limit", 26)
+        await self.hass.config_entries.async_unload(entry.entry_id)
+        self.hass.states.async_remove("number.test_current")
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            self.assertFalse(await self.hass.config_entries.async_setup(entry.entry_id))
+            self.assertEqual(entry.state.value, "setup_retry")
+            saved = await rt.store.async_load()
+            self.assertEqual(saved["prefs"]["wallbox_profile"], "22 kW")
+            self.assertEqual(saved["prefs"]["phase"], "3 PH")
+            self.hass.states.async_set("number.test_current", "6", {"unit_of_measurement": "A", "min": 6, "max": 32, "step": 1})
+            self.assertTrue(await self.hass.config_entries.async_reload(entry.entry_id))
+            await self.flush()
+            self.assertEqual(entry.runtime_data.prefs["wallbox_profile"], "22 kW")
+            self.assertEqual(entry.runtime_data.prefs["battery_soc_limit"], 26)
+            self.assertFalse(entry.runtime_data.gate.armed)
+            call.assert_not_awaited()
+
+    async def test_failed_storage_read_does_not_replace_preferences(self):
+        from custom_components.carcharge_observer.active import ActiveRuntime
+        entry = await self.create(**self.outputs())
+        settings = entry.runtime_data.settings
+        await self.hass.config_entries.async_unload(entry.entry_id)
+        rt = ActiveRuntime(self.hass, entry, settings)
+        with patch.object(type(rt.store), "async_load", new_callable=AsyncMock, side_effect=OSError("unreadable")), patch.object(type(rt.store), "async_save", new_callable=AsyncMock) as save:
+            with self.assertRaises(OSError):
+                await rt.initialize()
+            await rt.shutdown()
+            save.assert_not_awaited()
+
+    async def test_missing_storage_limit_holds_charging_but_explicit_stop_works(self):
+        opts = self.outputs()
+        opts.update(battery_power_entity="sensor.test_battery", battery_soc_entity="sensor.test_soc", battery_current_output="number.test_battery_limit")
+        attrs = {"unit_of_measurement": "A", "min": 0, "max": 25, "step": .1}
+        self.hass.states.async_set("number.test_battery_limit", 25, attrs)
+        entry = await self.create(**opts)
+        rt = entry.runtime_data
+        await rt.preference("battery_use", True)
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            await rt.command("start")
+            await self.flush()
+            self.feedback(alw=True, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1380])
+            await self.flush()
+            call.reset_mock()
+            self.hass.states.async_set("sensor.test_soc", "unavailable", {"unit_of_measurement": "%"})
+            await self.flush()
+            self.assertTrue(rt.gate.armed)
+            self.assertEqual(rt.data["action"], "waiting_battery")
+            call.assert_not_awaited()
+            self.hass.states.async_set("sensor.test_soc", 60, {"unit_of_measurement": "%"})
+            await self.flush()
+            self.hass.states.async_set("number.test_battery_limit", "unavailable", attrs)
+            await rt.preference("battery_use", False)
+            await self.flush()
+            self.assertTrue(rt.gate.armed)
+            self.assertEqual(rt.data["action"], "waiting_battery")
+            call.assert_not_awaited()
+            await rt.preference("current", 12)
+            await self.flush()
+            call.assert_not_awaited()
+            await rt.command("stop")
+            await self.flush()
+            self.assertEqual(call.await_args.args[:2], ("switch", "turn_off"))
 
     async def test_wrong_vehicle_blocks_start(self):
         opts = self.outputs()
@@ -294,7 +474,11 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(rt.gate.armed)
             self.feedback(alw=True, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1380])
             await self.flush()
-            self.hass.states.async_set("sensor.car_a_soc", 80, {"unit_of_measurement": "%"})
+            await rt.preference("vehicle_target", 90)
+            await self.flush()
+            self.assertTrue(rt.gate.armed)
+            self.assertEqual(rt.vehicle_targets["car_a"], 90)
+            await rt.preference("vehicle_target", 24)
             await self.flush()
             self.assertFalse(rt.gate.armed)
             self.assertEqual(call.await_args.args[:2], ("switch", "turn_off"))
@@ -303,7 +487,7 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
         from dataclasses import replace
 
         opts = self.outputs()
-        opts["current_change_delay_s"] = 40
+        opts["current_change_delay_s"] = 30
         with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
             entry = await self.create(**opts)
             rt = entry.runtime_data
@@ -317,11 +501,44 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             call.assert_not_awaited()
             self.assertTrue(rt.gate.armed)
             self.assertEqual(rt.data["reason"], "current_stabilizing")
-            rt.memory = replace(rt.memory, current_target_since=rt.memory.current_target_since - 41)
+            rt.memory = replace(rt.memory, current_target_since=rt.memory.current_target_since - 31)
             self.feedback(alw=True, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1380])
             await self.flush()
             self.assertEqual(call.await_args.args[:2], ("number", "set_value"))
             self.assertEqual(call.await_args.args[2]["value"], 12)
+            self.feedback(amp=12, alw=True, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2760])
+            await self.flush()
+            call.reset_mock()
+            await rt.preference("current", 8)
+            await self.flush()
+            call.assert_not_awaited()
+            self.assertEqual(rt.data["reason"], "current_stabilizing")
+            rt.memory = replace(rt.memory, current_target_since=rt.memory.current_target_since - 31)
+            self.feedback(amp=12, alw=True, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2760])
+            await self.flush()
+            self.assertEqual(call.await_args.args[2]["value"], 8)
+
+    async def test_current_delay_changes_live_without_stop_or_restart(self):
+        from dataclasses import replace
+        entry = await self.create(**(self.outputs() | {"current_change_delay_s":30}))
+        rt=entry.runtime_data
+        self.feedback(alw=True,nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+        await self.flush()
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            await rt.command("start")
+            await self.flush()
+            await rt.preference("current_delay",3)
+            await rt.preference("current",10)
+            await self.flush()
+            self.assertTrue(rt.gate.armed)
+            self.assertEqual(rt.policy.current_change_delay_s,3)
+            call.assert_not_awaited()
+            rt.memory=replace(rt.memory,current_target_since=rt.memory.current_target_since-3.1)
+            self.feedback(alw=True,nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+            await self.flush()
+            self.assertEqual(call.await_args.args[:2],("number","set_value"))
+            self.assertEqual(call.await_args.args[2]["value"],10)
+            self.assertFalse(any(c.args[:2]==("switch","turn_off") for c in call.await_args_list))
 
     async def test_native_service_route_and_live_telemetry(self):
         from homeassistant.helpers import entity_registry
@@ -342,6 +559,10 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             for r in entity_registry.async_get(self.hass).entities.values()
             if r.config_entry_id == entry.entry_id
         }
+        # Loading the native Switch platform registers its entity services.
+        # Install the synthetic wallbox transport after that registration.
+        self.hass.services.async_register("switch", "turn_on", fake_output)
+        self.hass.services.async_register("switch", "turn_off", fake_output)
         self.assertEqual(outputs, [])
         reason = self.hass.states.get(rows[entry.entry_id + "_reason"])
         self.assertFalse(reason.attributes["observation_only"])
@@ -359,6 +580,7 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             "button", "press", {"entity_id": rows[entry.entry_id + "_control_start"]}, blocking=True
         )
         await self.flush()
+        self.assertTrue(outputs, rt.data)
         self.assertEqual(outputs[-1][0], "turn_on")
         self.feedback(alw=True, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1380])
         await self.flush()

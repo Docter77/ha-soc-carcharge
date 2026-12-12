@@ -8,8 +8,11 @@ def profiles(raw):
         raise ValueError("invalid_vehicle_profiles")
     result = []
     for p in raw:
-        if not isinstance(p, dict) or set(p) != {"id", "name", "soc_entity", "identity_entity", "identity_value"}:
+        required = {"id", "name", "soc_entity", "identity_entity", "identity_value"}
+        if not isinstance(p, dict) or not required <= set(p) or set(p) - required - {"identity_is_wallbox_specific"}:
             raise ValueError("invalid_vehicle_profile")
+        if "identity_is_wallbox_specific" in p and type(p["identity_is_wallbox_specific"]) is not bool:
+            raise ValueError("invalid_vehicle_identity")
         if not isinstance(p["id"], str) or p["id"] in ("auto", "none") or not re.fullmatch(r"[a-z0-9_]{1,40}", p["id"]):
             raise ValueError("invalid_vehicle_id")
         if not isinstance(p["name"], str) or not 1 <= len(p["name"].strip()) <= 60 or p["name"] in ("Automatisch", "Ohne SOC"):

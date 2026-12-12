@@ -4,6 +4,27 @@ from .core.normalize import InvalidData, integer, number, parse_goe, power_readi
 from .core.policy import Charger, Mode, Reading, Snapshot
 
 
+def aggregate_power(states, entities, *, invert=False, max_skew=10):
+    readings = [power(states, entity, invert) for entity in entities]
+    if not readings or max(x.observed_at for x in readings) - min(x.observed_at for x in readings) > max_skew:
+        raise InvalidData("power_sources_not_aligned")
+    return Reading(sum(x.value for x in readings), min(x.observed_at for x in readings))
+
+
+def grid_power(states, settings, cfg):
+    if settings["grid_mode"] == "signed":
+        if settings["grid_entities"]:
+            return aggregate_power(states, settings["grid_entities"], invert=settings["grid_import_positive"], max_skew=cfg.power_max_skew_s)
+        return power(states, settings["grid_entity"], settings["grid_import_positive"])
+    incoming = power(states, settings["grid_import_entity"], not settings["import_source_positive"])
+    outgoing = power(states, settings["grid_export_entity"], not settings["export_source_positive"])
+    if incoming.value < 0 or outgoing.value < 0:
+        raise InvalidData("split_grid_sign_invalid")
+    if abs(incoming.observed_at - outgoing.observed_at) > cfg.power_max_skew_s:
+        raise InvalidData("power_sources_not_aligned")
+    return Reading(outgoing.value - incoming.value, min(incoming.observed_at, outgoing.observed_at))
+
+
 def state(states, entity_id):
     row = states.get(entity_id)
     if row is None or row.state in ("unknown", "unavailable") or row.attributes.get("restored", False) is not False:
@@ -96,7 +117,7 @@ def build_snapshot(states, settings, cfg, now):
         # Missing telemetry must not acquire a fresh timestamp on every check.
         charger, ev = Charger(0, None, None, 0, 0, 0, 0, 0, error=None), None
     try:
-        grid = power(states, settings["grid_entity"], settings["grid_import_positive"])
+        grid = grid_power(states, settings, cfg)
     except (InvalidData, ValueError, TypeError, OverflowError) as exc:
         issues.append("grid:" + str(exc))
         grid = None
@@ -144,7 +165,7 @@ def build_snapshot(states, settings, cfg, now):
     limit_configured = cfg.soc_current_enabled and bool(settings["discharge_limit_entity"])
     if cfg.soc_current_enabled:
         try:
-            pv_reading = power(states, settings["pv_entity"], False)
+            pv_reading = aggregate_power(states, settings["pv_entities"] or [settings["pv_entity"]], invert=not settings["pv_generation_positive"], max_skew=cfg.power_max_skew_s)
             if limit_configured:
                 discharge_limit = power(states, settings["discharge_limit_entity"], False)
         except (InvalidData, ValueError, TypeError, OverflowError) as exc:

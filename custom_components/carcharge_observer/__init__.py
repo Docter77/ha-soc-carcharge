@@ -6,11 +6,11 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.helpers import config_validation as cv
 from .runtime import Runtime
-from .settings import DOMAIN, validate
+from .settings import DOMAIN, VERSION, validate
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SELECT]
+PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SELECT, Platform.SWITCH]
 
 
 async def async_setup(hass, config):
@@ -20,7 +20,8 @@ async def async_setup(hass, config):
             "/carcharge_observer_static",
             str(Path(__file__).parent / "frontend"),
             True,
-        )
+        ),
+        StaticPathConfig('/scc_static_' + VERSION.replace('.', '_'), str(Path(__file__).parent / 'frontend'), True),
     ])
     return True
 
@@ -37,7 +38,7 @@ async def async_setup_entry(hass, entry):
         if settings["control_enabled"]:
             await runtime.initialize()
         else:
-            runtime.start()
+            await runtime.initialize()
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
         if settings["control_enabled"]:

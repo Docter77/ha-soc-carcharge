@@ -5,31 +5,25 @@ from dataclasses import replace
 from datetime import datetime, timezone
 import logging
 from homeassistant.core import callback
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from .core.actuation import Actuator
+from .core.actuation import Actuator, Output
 from .core.vehicles import resolve
 from .mapping import state, timestamp
 from .core.policy import Mode, Memory, Action, evaluate
 from .core.observer import next_deadline
 from .core.target import curve
+from .core.metrics import PowerMetrics
 from .mapping import build_snapshot, scalar
 from .settings import config, source_ids, DOMAIN
 from .outputs import check_outputs, output_call
+from .core.preferences import PREFS, current_limit, load_preferences, updated_preferences, validate_preference
+from .telemetry import vehicle_readings, telemetry
+from .battery_limit import BatteryLimit
 
 LOG = logging.getLogger(__name__)
-PREFS = {
-    "mode": "MAN",
-    "phase": "AUTO",
-    "current": 6,
-    "vehicle_target": 80,
-    "house_target": 70,
-    "reserve": 30,
-    "vehicle": "auto",
-}
-
-
 class ActiveRuntime(DataUpdateCoordinator):
     def __init__(self, hass, entry, settings):
         super().__init__(hass, LOG, name="SCC control", config_entry=entry, update_interval=None)
@@ -37,6 +31,7 @@ class ActiveRuntime(DataUpdateCoordinator):
         self.settings = settings
         self.policy = config(settings)
         self.prefs = PREFS | {"house_target": settings["target_soc_pct"], "reserve": settings["reserve_pct"]}
+        self.vehicle_targets = {}
         self.store = Store(hass, 1, f"{DOMAIN}.control.{entry.entry_id}")
         self.gate = Actuator()
         self.memory = Memory()
@@ -48,79 +43,101 @@ class ActiveRuntime(DataUpdateCoordinator):
         self.candidate = self.candidate_since = self.phase_target = None
         self.fault = None
         self.vehicle_lock = None
+        self.battery_limit = BatteryLimit(self)
+        self.sun_unsubscribers = []
+        self.preferences_loaded = False
+        self.battery_waiting = False
+        self.waiting_reason = None
+        self.metrics = PowerMetrics()
+        self.display_vehicle = None
+        self.last_current_request_at = None  # RAM only; never restores a control intent.
 
     async def initialize(self):
-        check_outputs(self.hass, self.settings, self.entry.entry_id)
-        if not self.settings["vehicle_profiles"]:
-            self.prefs["vehicle"] = "none"
         saved = await self.store.async_load() or {}
-        for k, v in saved.get("prefs", {}).items():
-            try:
-                self._validate_pref(k, v)
-                self.prefs[k] = v
-            except ValueError:
-                pass
-        if self.prefs["reserve"] > self.prefs["house_target"] - 5:
-            self.prefs["reserve"] = max(0, self.prefs["house_target"] - 5)
+        self.prefs, self.vehicle_targets = load_preferences(self.settings, saved)
+        self.battery_limit = BatteryLimit(self, saved.get("battery_limit"))
         self.gate = Actuator(saved.get("journal"))
+        self.preferences_loaded = True
+        for profile in self.settings["vehicle_profiles"]:
+            for key in ("soc_entity", "identity_entity"):
+                entity = profile[key]
+                if entity and self.hass.states.get(entity) is None:
+                    raise ConfigEntryNotReady(f"Waiting for vehicle source {entity}")
+        for key in ("allow_output", "current_output", "phase_output", "battery_current_output"):
+            entity = self.settings.get(key)
+            row = self.hass.states.get(entity) if entity else None
+            if entity and (row is None or row.state in ("unknown", "unavailable") or row.attributes.get("restored")):
+                raise ConfigEntryNotReady(f"Waiting for output {entity}")
+        check_outputs(self.hass, self.settings, self.entry.entry_id)
         leases = self.hass.data.setdefault(DOMAIN + "_leases", {})
         ids = [self.settings[k] for k in ("allow_output", "current_output", "phase_output")]
+        if self.settings["battery_current_output"]:
+            ids.append(self.settings["battery_current_output"])
         if any(x in leases and leases[x] != self.entry.entry_id for x in ids):
             raise ValueError("output_already_owned")
         for x in ids:
             leases[x] = self.entry.entry_id
         sources = set(source_ids(self.settings)) | set(ids)
+        if self.settings["battery_current_output"]:
+            sources.add(self.settings["battery_current_output"])
         for p in self.settings["vehicle_profiles"]:
             if p["soc_entity"]:
                 sources.add(p["soc_entity"])
             if p["identity_entity"]:
                 sources.add(p["identity_entity"])
         self.unsubscribe = async_track_state_change_event(self.hass, list(sources), self._changed)
+        self._schedule_sun()
         self.schedule()
 
+    def _schedule_sun(self):
+        for cancel in self.sun_unsubscribers:
+            cancel()
+        self.sun_unsubscribers = []
+        if self.prefs["sun_mode_switch"]:
+            from homeassistant.helpers.event import async_track_sunrise, async_track_sunset
+            async def sunrise():
+                await self.preference("mode", "AUTO")
+            async def sunset():
+                await self.preference("mode", "MAN")
+            self.sun_unsubscribers = [async_track_sunrise(self.hass, sunrise), async_track_sunset(self.hass, sunset)]
+
     def _validate_pref(self, key, value):
-        if key == "vehicle":
-            if value not in {"auto", "none"} | {p["id"] for p in self.settings["vehicle_profiles"]}:
-                raise ValueError("unknown_vehicle")
-            return
-        if key == "mode" and value in ("MAN", "AUTO") or key == "phase" and value in ("1 PH", "3 PH", "AUTO"):
-            return
-        if key not in ("current", "vehicle_target", "house_target", "reserve") or type(value) not in (float, int):
-            raise ValueError("invalid_preference")
-        low, high, step = {
-            "current": (6, self.settings["max_current_a"], 1),
-            "vehicle_target": (10, 100, 10),
-            "house_target": (20, 90, 1),
-            "reserve": (0, 85, 1),
-        }[key]
-        if not low <= value <= high or value % step:
-            raise ValueError("invalid_preference")
+        validate_preference(self.settings, self.prefs, key, value)
 
     async def preference(self, key, value):
         self._validate_pref(key, value)
         async with self.lock:
             if key == "vehicle" and self.gate.owned:
                 raise ValueError("stop_before_vehicle_change")
-            candidate = self.prefs | {key: value}
-            if candidate["reserve"] > candidate["house_target"] - 5:
-                raise ValueError("reserve_below_target_required")
-            previous = self.prefs
-            self.prefs = candidate
+            previous = self.prefs, self.vehicle_targets
+            auto_vehicle = self.identify().profile_id if key == "vehicle_target" and self.prefs["vehicle"] == "auto" else None
+            self.prefs, self.vehicle_targets = updated_preferences(
+                self.settings, self.prefs, self.vehicle_targets, key, value
+            )
+            if auto_vehicle:
+                self.vehicle_targets[auto_vehicle] = value
             try:
                 await self.save()
             except Exception:
-                self.prefs = previous
+                self.prefs, self.vehicle_targets = previous
                 raise
+        if key == "current":
+            self.last_current_request_at = datetime.now(timezone.utc).timestamp()
         self.schedule()
+        if key == "sun_mode_switch":
+            self._schedule_sun()
 
     async def save(self):
-        await self.store.async_save({"prefs": self.prefs, "journal": self.gate.journal()})
+        await self.store.async_save({
+            "prefs": self.prefs, "vehicle_targets": self.vehicle_targets, "journal": self.gate.journal(),
+            "battery_limit": self.battery_limit.lease,
+        })
 
     def identify(self, *, new_session=False):
         now = datetime.now(timezone.utc).timestamp()
         detected = []
         for p in self.settings["vehicle_profiles"]:
-            if not p["identity_entity"]:
+            if not p["identity_entity"] or not p.get("identity_is_wallbox_specific", True):
                 continue
             try:
                 row = state(self.hass.states, p["identity_entity"])
@@ -139,9 +156,10 @@ class ActiveRuntime(DataUpdateCoordinator):
         now = datetime.now(timezone.utc).timestamp()
         cfg = replace(
             config(self.settings),
-            max_current_a=int(self.prefs["current"]),
+            max_current_a=current_limit(self.settings, self.prefs),
+            current_change_delay_s=self.prefs["current_delay"],
             target_soc_pct=self.prefs["house_target"],
-            reserve_pct=self.prefs["reserve"] if self.settings["battery_soc_entity"] else None,
+            reserve_pct=(self.settings["battery_min_soc_pct"] if self.prefs["mode"] == "MAN" and self.settings["battery_current_output"] else self.prefs["reserve"]) if self.settings["battery_soc_entity"] else None,
         )
         self.policy = cfg
         s, issues, _ = build_snapshot(self.hass.states, self.settings, cfg, now)
@@ -155,6 +173,7 @@ class ActiveRuntime(DataUpdateCoordinator):
         profile = next(
             (p for p in self.settings["vehicle_profiles"] if selected and p["id"] == selected.profile_id), None
         )
+        self.display_vehicle = profile["id"] if profile else None
         vehicle_entity = profile["soc_entity"] if profile else ""
         if vehicle_entity:
             try:
@@ -166,16 +185,21 @@ class ActiveRuntime(DataUpdateCoordinator):
             s,
             mode=mode,
             manual_current_a=int(self.prefs["current"]),
+            user_current_limit_a=int(self.prefs["current"]),
             owner="carcharge" if self.gate.owned else "none",
             reconciled=True,
             vehicle_soc=vehicle,
             vehicle_soc_configured=bool(vehicle_entity),
-            vehicle_target_soc=self.prefs["vehicle_target"],
+            vehicle_target_soc=self.vehicle_targets.get(profile["id"], self.prefs["vehicle_target"]) if profile else self.prefs["vehicle_target"],
         ), issues
 
     async def command(self, name):
+        stop_output = None
         async with self.lock:
             if name == "start":
+                guard = self.settings["external_controller_entity"]
+                if guard and (not self.hass.states.get(guard) or self.hass.states.get(guard).state != "off"):
+                    raise ValueError("previous_controller_enabled")
                 check_outputs(self.hass, self.settings, self.entry.entry_id)
                 if self.gate.owned:
                     raise ValueError("stop_before_vehicle_change")
@@ -183,18 +207,41 @@ class ActiveRuntime(DataUpdateCoordinator):
                 s, _ = self.snapshot()
                 if s.vehicle_soc_configured and not s.vehicle_soc:
                     raise ValueError("vehicle_soc_invalid")
-                self.gate.start(s, self.policy)
-                self.memory = Memory()
+                if s.charger.allowed is True:
+                    self.gate.adopt(s, self.policy)
+                    # Preserve the 30-s current deadline from the user's change,
+                    # rather than adding another 30 s after the UI's 20-s quiet time.
+                    self.memory = Memory(mode=s.mode, current_target_a=int(self.prefs["current"]),
+                                         current_target_since=self.last_current_request_at)
+                else:
+                    self.gate.start(s, self.policy)
+                    self.memory = Memory()
                 self.fault = None
             elif name == "stop":
+                # An explicit user Stop may stop an externally started charge.
+                # Journal a stop-only claim before transport, even with missing
+                # telemetry; never convert it into permission to start charging.
+                self.gate.owned = True
                 self.gate.stop()
+                self.gate.pending = {"kind": "allow", "value": False,
+                                     "issued_at": datetime.now(timezone.utc).timestamp(), "attempts": 1}
+                self.gate.next_at = self.gate.pending["issued_at"] + 20
+                stop_output = Output("allow", False)
             else:
                 raise ValueError("invalid_command")
             try:
                 await self.save()
             except Exception:
                 self.gate.fail("storage_failure")
-                raise
+                if not stop_output:
+                    raise
+                LOG.exception("Explicit Stop continues despite journal storage failure")
+        if stop_output:
+            domain, service, data = output_call(self.settings, stop_output)
+            try:
+                await asyncio.wait_for(self.hass.services.async_call(domain, service, data, blocking=True), 5)
+            finally:
+                self.schedule()
         self.schedule()
 
     @callback
@@ -276,6 +323,12 @@ class ActiveRuntime(DataUpdateCoordinator):
                 identity_issue = str(exc)
                 self.gate.fail(identity_issue)
         s, issues = self.snapshot()
+        guard = self.settings["external_controller_entity"]
+        if self.gate.owned and guard and (not self.hass.states.get(guard) or self.hass.states.get(guard).state != "off"):
+            self.gate.fail("previous_controller_enabled")
+        battery_ready = await self.battery_limit.update(s)
+        if self.battery_limit.error and self.gate.owned:
+            self.gate.fail(self.battery_limit.error)
         if identity_issue:
             issues += (identity_issue,)
         if self.gate.armed and s.vehicle_soc_configured and s.vehicle_soc is None:
@@ -294,7 +347,7 @@ class ActiveRuntime(DataUpdateCoordinator):
             if not s.vehicle_soc:
                 allow = s.charger.allowed is True
                 current = s.charger.current_a
-            elif s.vehicle_soc.value >= self.prefs["vehicle_target"]:
+            elif s.vehicle_soc.value >= s.vehicle_target_soc:
                 self.gate.stop()
                 allow = False
         if d.reason == "vehicle_soc_target_reached":
@@ -304,7 +357,25 @@ class ActiveRuntime(DataUpdateCoordinator):
         if phases != s.charger.phases and self.gate.armed and d.action not in (Action.STOP, Action.BLOCK):
             allow = True
         before = self.gate.journal()
-        output = self.gate.step(s, self.policy, allow=allow, current=current, phases=phases)
+        # A missing storage-limit reading or its pending acknowledgement holds
+        # the last confirmed wallbox state. Never turn a data gap into a stop,
+        # a start, a phase change or a current increase. Explicit stop and actual
+        # policy/safety stop decisions still pass through the actuator.
+        measurement_hold = (self.memory.power_missing_since is not None and d.reason != "hardware_limit")
+        input_hold = ((not battery_ready and not self.battery_limit.error or measurement_hold)
+                      and self.gate.owned and self.gate.armed
+                      and d.action not in (Action.STOP, Action.BLOCK))
+        if input_hold:
+            output = None
+            self.battery_waiting = True
+            self.waiting_reason = "battery_limit_waiting" if not battery_ready else d.reason
+            self.gate.status = "waiting_battery" if not battery_ready else "waiting_measurements"
+        else:
+            if self.battery_waiting and self.gate.pending:
+                self.gate.pending["issued_at"] = s.now
+            self.battery_waiting = False
+            self.waiting_reason = None
+            output = self.gate.step(s, self.policy, allow=allow, current=current, phases=phases)
         if not self.gate.owned:
             self.vehicle_lock = None
         if output or before != self.gate.journal():
@@ -337,25 +408,6 @@ class ActiveRuntime(DataUpdateCoordinator):
                 else None
             )
 
-        ev = value(s.ev_power_w) if s else None
-        pv = value(s.pv_power_w) if s else None
-        discharge = value(s.battery_discharge_w) if s else None
-        export = value(s.grid_export_w) if s else None
-        if pv is not None and self.policy.pv_power_is_dc:
-            pv *= self.policy.pv_conversion_efficiency
-        if discharge is not None and self.policy.battery_power_is_dc:
-            discharge = (
-                discharge * self.policy.battery_conversion_efficiency
-                if discharge >= 0
-                else discharge / self.policy.battery_conversion_efficiency
-            )
-        # Grid positive export and battery positive discharge internally; UI positive import/charge.
-        house = (
-            pv + (discharge or 0) - export - ev
-            if all(x is not None for x in (pv, export, ev)) and (not s.has_battery or discharge is not None)
-            else None
-        )
-        feedback_ok = bool(s and s.charger.valid(s.now, self.policy))
         m = self.memory
         pv_command = (
             "HOLD"
@@ -368,21 +420,16 @@ class ActiveRuntime(DataUpdateCoordinator):
         )
         data = {
             "observation_only": False,
+            "preferences_available": True,
+            "battery_control_available": bool(self.settings["battery_current_output"]),
+            "battery_limit_status": self.battery_limit.error or ("waiting_for_data" if self.battery_limit.unavailable_since is not None else (self.battery_limit.lease or {}).get("pending")) or "ready",
             "action": self.gate.status,
-            "reason": self.gate.error or (d.reason if d else self.fault),
+            "reason": self.gate.error or self.waiting_reason or (d.reason if d else self.fault),
             "proposed_current": d.current_a if d else None,
             "actual_current": self.last_snapshot.charger.current_a if hasattr(self, "last_snapshot") else None,
             "available_power": d.available_w if d else None,
             "comparison": "active_control",
-            "vehicles": [
-                {
-                    "id": p["id"],
-                    "name": p["name"],
-                    "has_soc": bool(p["soc_entity"]),
-                    "automatic": bool(p["identity_entity"]),
-                }
-                for p in self.settings["vehicle_profiles"]
-            ],
+            "vehicles": vehicle_readings(self.hass, self.settings, self.vehicle_targets, s.now if s else datetime.now(timezone.utc).timestamp()),
             "vehicle_soc": self.last_snapshot.vehicle_soc.value
             if hasattr(self, "last_snapshot") and self.last_snapshot.vehicle_soc
             else None,
@@ -390,27 +437,14 @@ class ActiveRuntime(DataUpdateCoordinator):
             if hasattr(self, "last_snapshot")
             else False,
             "issues": list(issues),
-            "prefs": dict(self.prefs),
-            "vehicle_id": self.vehicle_lock.profile_id if self.vehicle_lock else None,
+            "prefs": dict(self.prefs) | {"vehicle_target": self.vehicle_targets.get(self.display_vehicle, self.prefs["vehicle_target"])},
+            "vehicle_id": self.vehicle_lock.profile_id if self.vehicle_lock else self.display_vehicle,
             "armed": self.gate.armed,
             "owned": self.gate.owned,
         }
         data.update(
             {
-                "telemetry": {
-                    "power": ev,
-                    "pv": pv,
-                    "house": house,
-                    "grid": -export if export is not None else None,
-                    "batteryPower": -discharge if discharge is not None else None,
-                    "batterySoc": value(s.battery_soc, 100) if s else None,
-                    "connected": s.charger.connected if feedback_ok else None,
-                    "allowed": s.charger.allowed if feedback_ok else None,
-                    "phases": s.charger.phases if feedback_ok else None,
-                    "current": s.charger.current_a if feedback_ok else None,
-                    "feedbackValid": feedback_ok,
-                    "energy": None,
-                },
+                "telemetry": telemetry(s, self.policy, self.hass, self.settings) if s else {},
                 "has_battery": bool(s and s.has_battery),
                 "external_target": bool(s and s.target_source_configured),
                 "target_input_pct": s.battery_target_soc.value
@@ -455,14 +489,23 @@ class ActiveRuntime(DataUpdateCoordinator):
             )["target_effective_pct"]
         else:
             data["display_target_pct"] = None
+        if s:
+            calculated = self.metrics.update(s, self.policy)
+            if self.gate.owned and self.prefs["mode"] == "AUTO" and m.surplus_fast_w is not None:
+                for key in ("surplus_raw_w", "surplus_fast_w", "surplus_slow_w", "pv_on_w", "pv_off_w", "effective_target_pct"):
+                    calculated.pop(key, None)
+            data.update(calculated)
         if data != self.data:
             self.async_set_updated_data(data)
 
     async def shutdown(self):
         # Preserve ownership for stop reconciliation after reload; never auto-resume.
         self.gate.stop()
-        await self.save()
+        if self.preferences_loaded:
+            await self.save()
         self.closed = True
+        for cancel in self.sun_unsubscribers:
+            cancel()
         if self.cancel:
             self.cancel()
         if self.unsubscribe:
