@@ -1,5 +1,5 @@
 import {ControlModel} from './carcharge-control-model-v2.mjs';
-import {controlKeys} from './carcharge-live-model-v6.mjs';
+import {controlKeys} from './carcharge-live-model-v7.mjs';
 
 // Adapter for the actual dashboard. No Home Assistant instance or network transport.
 export class Demo {
@@ -10,14 +10,24 @@ export class Demo {
   this.prefs={preheat_grid:false,sun_mode_switch:false,battery_use:false,battery_soc_limit:30};
   this.model.setEnvironment({vehicle_soc:this.cars[0].soc});
  }
+ gridPolicy(){
+  const s=this.sim,manual=this.model.settings.mode==='man'&&s.mode!=='off';
+  const cap=!!this.override||manual&&(!this.prefs.battery_use||s.env.soc<=this.prefs.battery_soc_limit);
+  if(s.storage){
+   if(this.storage!==s.storage){this.storage=s.storage;this.normalLimit=s.storage.discharge;}
+   s.storage.discharge=cap?0:this.normalLimit;
+  }
+  s.config.reserve_pct=this.override||manual?null:this.model.settings.reserve;
+ }
  get sim(){return this.model.sim;}
  get local(){return this.site==='local';}
  setSite(site){
   if(site===this.site)return;
   if(!['local','away','unplugged'].includes(site))throw Error('Standort ungültig');
+  this.finish();
   this.site=site;
   this.sim.apply({type:'plug',connected:this.local});
-  this.override=null; this.model._configure();
+  this.override=null; this.model._configure();this.gridPolicy();
   this.advance(10);
  }
  setClimate(on){
@@ -28,14 +38,17 @@ export class Demo {
   const s=this.sim, created=s.mode==='off';
   if(created&&!this.model.view().canStart)return;
   const command={mode:'manual_direct',target:100,current:6};
+  s.config.reserve_pct=null;
   s.apply({type:'configure',...command,phase:String(s.plant.phases)});
-  if(created)s.apply({type:'start',...command,reserve:this.model.settings.reserve});
+  if(created)s.apply({type:'start',...command,reserve:0});
+  s.config.reserve_pct=null;
   this.override={until:s.now+1800,created};
  }
  finish(){
   if(!this.override)return;
+  this.sim.config.reserve_pct=this.model.settings.reserve;
   if(this.override.created)this.model.stop();
-  this.override=null; this.model._configure();
+  this.override=null; this.model._configure();this.gridPolicy();
  }
  advance(seconds){
   const s=this.sim;
@@ -43,6 +56,7 @@ export class Demo {
    const dt=Math.min(seconds,this.override?this.override.until-s.now:1800);
    // No archive export in this tab. The laboratory has a separate replay journal.
    if(s.events.length>400)s.events.length=0;
+   this.gridPolicy();
    const before=s.env.vehicle_soc;
    s.apply({type:'step',seconds:dt});
    if(this.override)s.env.vehicle_soc=before; // simulated HVAC consumes incoming energy
@@ -52,10 +66,10 @@ export class Demo {
  }
  change(key,value){
   const m=this.model,s=m.settings;
-  if(key==='stop'){this.override=null;m.stop();m._configure();return;}
+  if(key==='stop'){this.finish();this.override=null;m.stop();m._configure();this.gridPolicy();return;}
   if(key==='preheat_grid'){this.prefs[key]=value;if(!value)this.finish();return;}
   if(this.override)throw Error('Während PreCond zuerst stoppen.');
-  if(key==='start'){if(!this.local)throw Error('Kein Auto vor Ort');m.start();}
+  if(key==='start'){if(!this.local)throw Error('Kein Auto vor Ort');this.sim.config.reserve_pct=s.mode==='man'?0:s.reserve;m.start();this.gridPolicy();}
   else if(key==='vehicle'){
    if(m.view().armed||m.view().on)throw Error('Bitte zuerst stoppen.');
    const next=this.cars.findIndex(c=>c.name===value);
@@ -90,7 +104,15 @@ export class Demo {
    registry.push({entity_id:id,unique_id:entryId+'_control_'+key,config_entry_id:entryId,platform:'carcharge_observer'});
    states[id]={state:domain==='switch'?(prefs[key]?'on':'off'):String(prefs[key]??'idle'),attributes:{options:options[key],min,max,step}};
   }
+  const climate='button.climate_'+this.car;
+  registry.push({entity_id:climate,unique_id:entryId+'_control_climate_'+this.car,config_entry_id:entryId,platform:'carcharge_observer'});
+  states[climate]={state:'unknown',attributes:{profile_id:String(this.car),
+   climate_status:this.car===2?'unsupported':this.climate?'active':'ready'}};
   const hass={states,callService:async(domain,action,data)=>{
+   if(data.entity_id.startsWith('button.climate_')){
+    if(domain!=='button'||action!=='press'||data.entity_id!=='button.climate_'+this.car||!this.local||this.car===2||this.climate)throw Error('Kein eindeutiges Fahrzeug');
+    this.setClimate(true);onChange();return;
+   }
    this.change(data.entity_id.split('.')[1],domain==='switch'?action==='turn_on':data.value??data.option);
    onChange();
   }};
@@ -102,6 +124,6 @@ export class Demo {
    preheat_active:!!this.override,reason:this.local?v.detail:'Kein Fahrzeug an diesem Ladepunkt.',
    pv_command:this.override?'PreCond':v.armed?(v.on?'ON':'HOLD'):'OFF',surplus_fast_w:v.fast,surplus_slow_w:v.slow};
   return {entryId,registry,hass,simulation:true,attrs:{observation_only:false,control_status:status,sources:{pv_entities:['panel']},
-   policy:{max_current_a:v.maxCurrent,inverter_ac_limit_w:v.inverterLimit,battery_max_soc_pct:v.batteryMaximum,battery_min_soc_pct:this.sim.config.battery_min_soc_pct}}};
+   policy:{min_current_a:6,max_current_a:v.maxCurrent,inverter_ac_limit_w:v.inverterLimit,battery_max_soc_pct:v.batteryMaximum,battery_min_soc_pct:this.sim.config.battery_min_soc_pct}}};
  }
 }

@@ -1,6 +1,6 @@
-import {SCCLiveControl} from './carcharge-live-ui-v12.mjs';
+import {SCCLiveControl} from './carcharge-live-ui-v13.mjs';
 import './carcharge-simulator-ui-v6.mjs';
-import {Demo} from './scc-demo-model.mjs';
+import {Demo} from './scc-demo-model.mjs?b7';
 
 const q=id=>document.getElementById(id);
 let demo=new Demo(),running=false;
