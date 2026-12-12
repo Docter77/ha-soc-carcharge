@@ -135,5 +135,7 @@ Sunrise/sunset do not alter an ongoing MAN session. The automatic mode is deferr
 Display Fast/Slow depend on measured grid, EV power and battery power, not on the availability of individual PV sources or actuator ownership. PV readings remain required where physical charging policy needs them. A display-only browser cache retains genuine power values and curve/filtered values across refresh; retained values are visibly labelled and never enter charging policy or replace wallbox feedback.
 
 
+MAN with a configured storage discharge limit uses the battery floor to restrict discharge instead of blocking grid charging. New starts and increases wait for the requested cap to be confirmed. AUTO keeps the reserve and MAN retains the vehicle target. A small nonzero cap can still supply some battery power.
+
 ### Start vehicle climate
 **PreCond starten** sends one request to the confirmed local vehicle. Require a site-qualified plug sensor and fresh off/on climate status. For MBAPI2020 SCC matches the native immediate start button by device, vehicle identifier and integration entry. For other providers select the climate start button of the same device in the profile. The separate grid switch permits minimum charging on a new climate cycle. With grid support disabled the car may consume its own battery. Stopping charging does not stop the vehicle climate. Observation has no vehicle commands.
