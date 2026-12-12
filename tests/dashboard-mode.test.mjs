@@ -5,7 +5,7 @@ globalThis.HTMLElement=class{constructor(){this.isConnected=false;}attachShadow(
 globalThis.customElements={get:n=>registry.get(n),define:(n,c)=>{if(registry.has(n))throw Error('duplicate '+n);registry.set(n,c);}};
 globalThis.window={};globalThis.document={createElement:n=>new (registry.get(n)||HTMLElement)(),addEventListener(){},removeEventListener(){},hidden:false};
 globalThis.localStorage={getItem(){return null;},setItem(){}};
-await import('../frontend/carcharge-debug-card-v24.js');
+await import('../frontend/carcharge-debug-card-v25.js');
 import test from 'node:test';
 
 test('both dashboard views follow charging mode without altering the PV model',()=>{
