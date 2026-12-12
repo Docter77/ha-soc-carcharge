@@ -16,6 +16,15 @@ GENERIC = (
     "voltage_entity",
 )
 BOOLEAN_SOURCES = ("connected_entity", "allowed_entity", "fault_entity", "external_controller_entity")
+
+
+def vehicle_metadata_only(old, new):
+    """Allow optional preheat/takeover metadata without replacing live sources."""
+    def base(settings):
+        profiles=[{k:v for k,v in p.items() if k not in ('preheat_entity','preheat_value','auto_takeover')}
+                  for p in settings['vehicle_profiles']]
+        return settings | {'vehicle_profiles':profiles}
+    return base(old)==base(new)
 FEEDBACK_MODES = ("goe", "entities")
 OPTIONAL = (
     "grid_entity", "grid_import_entity", "grid_export_entity", "house_entity", "external_controller_entity",

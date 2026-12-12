@@ -5,7 +5,7 @@
 - Keep the integration generic. Never commit household IPs, real vehicle identifiers, credentials or private HA configuration. Site mappings belong in that installation's private README.
 - Read README.md and docs/INPUTS.md before changing input semantics. PV sources may be multiple; never add a total to its components. Grid includes EV and storage; do not subtract household consumption twice. Preserve explicit signs and real source timestamps.
 - Keep carcharge_core and the bundled core byte-identical. Keep canonical frontend assets and their packaged copies synchronized. Include every imported asset in tools/build_release.py.
-- Live observation is genuine telemetry with no charger start/stop capability. Laboratory state stays separate. Saved preferences must never restore a running session.
+- Live observation is genuine telemetry with no charger start/stop capability. Laboratory state stays separate. Saved preferences must never start a stopped wallbox. A journaled running session may be reconciled only against fresh actual charging feedback, preserving confirmed current and phases.
 - Preserve per-vehicle SOC targets, selected vehicle, current, phases, wallbox profile and manual battery settings across reload/restart.
 - A generic Mercedes plugged-in reading is not automatically a wallbox-specific identity. Require an explicit association or manual selection; lock that selection for an owned session.
 - Only one writer may own a wallbox. Map outputs explicitly. Honor native current bounds, measured hardware/cable limits and fresh feedback; service return alone is not acknowledgement.
@@ -21,4 +21,9 @@
 - The inspected Mercedes coupler enum is 0=both ends plugged, 2=unplugged; verify provider enum documentation. Do not copy household vehicle photos/license plates into the public bundle.
 
 
-Explicit running-session takeover: the Start control becomes Take over for a confirmed, fresh, already charging wallbox. This emits no start/stop output. A site may opt in with card option `auto_takeover_after_s: 3`: new slider interaction then adopts the ongoing session after 3 quiet seconds, rechecking feedback, connection, permission and measured charging power. Stop, leaving the card, entry changes or invalid feedback cancel this intent. Saved settings and HA startup never schedule takeover. Current changes retain the configured current deadline from the last current preference change.
+Explicit running-session takeover: the Start control becomes Take over for a confirmed, fresh, already charging wallbox. This emits no start/stop output. A site may opt in with card option `auto_takeover_after_s: 3`: new slider interaction then adopts the ongoing session after 3 quiet seconds, rechecking feedback, connection, permission and measured charging power. Stop, leaving the card, entry changes or invalid feedback cancel this intent. Saved settings never schedule a new Start. A previously owned running session is reconciled on startup; explicit per-profile automatic takeover may adopt a freshly confirmed already-running charge. Current changes retain the configured current deadline from the last current preference change.
+
+- A restart is not Stop. Reconcile only genuinely running owned sessions to actual current/phases; never replay saved Start into a stopped wallbox. Durable explicit Stop still wins.
+- Per-profile automatic takeover is opt-in and requires unique fresh site identity plus confirmed actual charging. Preconditioning starts are a separate explicit opt-in via the vehicle reading, use native minimum current, preserve phases and are blocked by Stop until a new confirmed cycle.
+- Sunrise/sunset must defer changes to an ongoing MAN session until it ends; manual choices cancel pending solar mode.
+- Fast/Slow display calculation must not depend on PV panel availability. Keep canonical/bundled line endings identical in the committed Git objects, not just the working copy.

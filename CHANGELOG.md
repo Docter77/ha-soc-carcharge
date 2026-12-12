@@ -12,7 +12,7 @@
 - Preserve last genuine display readings through RCT data gaps with a visible hint; never substitute simulation data.
 - Wait/retry for missing outputs during HA startup without overwriting saved preferences.
 - Optional MAN battery use, SOC floor and discharge-current cap, sunrise AUTO/sunset MAN, and previous-controller interlock.
-- Dashboard v20 uses the established card element name, avoiding hot-update configuration errors.
+- Dashboard v21 uses the established card element name, avoiding hot-update configuration errors.
 
 # 0.0.8b1 — public BETA
 
@@ -51,4 +51,4 @@
 SOC curves/current rules, MAN vehicle-SOC/direct simulation, automatic phase timing and offline whole-day scenarios. Observer remains read-only.
 
 
-Explicit running-session takeover: the Start control becomes Take over for a confirmed, fresh, already charging wallbox. This emits no start/stop output. A site may opt in with card option `auto_takeover_after_s: 3`: new slider interaction then adopts the ongoing session after 3 quiet seconds, rechecking feedback, connection, permission and measured charging power. Stop, leaving the card, entry changes or invalid feedback cancel this intent. Saved settings and HA startup never schedule takeover. Current changes retain the configured current deadline from the last current preference change.
+Explicit running-session takeover: the Start control becomes Take over for a confirmed, fresh, already charging wallbox. This emits no start/stop output. A site may opt in with card option `auto_takeover_after_s: 3`: new slider interaction then adopts the ongoing session after 3 quiet seconds, rechecking feedback, connection, permission and measured charging power. Stop, leaving the card, entry changes or invalid feedback cancel this intent. Saved settings never schedule a new Start. A previously owned running session is reconciled on startup; explicit per-profile automatic takeover may adopt a freshly confirmed already-running charge. Current changes retain the configured current deadline from the last current preference change.

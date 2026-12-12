@@ -37,6 +37,27 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(rt.gate.owned)
             call.assert_not_awaited()
 
+    async def test_sunrise_defers_switch_until_running_man_session_ends(self):
+        entry=await self.create(**self.outputs())
+        rt=entry.runtime_data
+        with patch.object(type(self.hass.services),"async_call",new_callable=AsyncMock) as call:
+            await rt.command('start')
+            self.feedback(alw=True,nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+            await self.flush()
+            call.reset_mock()
+            await rt.sun_mode('AUTO')
+            await self.flush()
+            self.assertEqual(rt.prefs['mode'],'MAN')
+            self.assertEqual(rt.pending_sun_mode,'AUTO')
+            self.assertTrue(rt.gate.armed)
+            call.assert_not_awaited()
+            await rt.command('stop')
+            self.feedback()
+            await self.flush()
+            self.assertFalse(rt.gate.armed)
+            self.assertEqual(rt.prefs['mode'],'AUTO')
+            self.assertIsNone(rt.pending_sun_mode)
+
     async def test_auto_vehicle_display_target_updates_and_fallback_stays_without_soc(self):
         opts = self.outputs()
         profiles = []
@@ -94,6 +115,81 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             phase_output="select.test_phase",
             current_change_delay_s=0,
         )
+
+    def preheat_options(self, *, automatic=False, active=False, at_site=True):
+        options=self.outputs()
+        self.hass.states.async_set('binary_sensor.family_at_site','on' if at_site else 'off')
+        self.hass.states.async_set('binary_sensor.family_preheat','on' if active else 'off')
+        self.hass.states.async_set('sensor.family_soc',99,{'unit_of_measurement':'%'})
+        options['vehicle_profiles']=[{'id':'family','name':'Family car','soc_entity':'sensor.family_soc',
+             'identity_entity':'binary_sensor.family_at_site','identity_value':'on',
+             'identity_is_wallbox_specific':True,'preheat_entity':'binary_sensor.family_preheat',
+             'preheat_value':'on','auto_takeover':automatic}]
+        return options
+
+    async def test_preheat_starts_at_minimum_above_target_and_stop_latches(self):
+        entry=await self.create(**self.preheat_options())
+        rt=entry.runtime_data
+        with patch.object(type(self.hass.services),'async_call',new_callable=AsyncMock) as call:
+            self.hass.states.async_set('binary_sensor.family_preheat','on')
+            await self.flush()
+            self.assertTrue(rt.preheat.active)
+            self.assertEqual(call.await_args.args[:2],('switch','turn_on'))
+            self.assertEqual(rt.data['proposed_current'],6)
+            self.feedback(alw=True,nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+            await self.flush()
+            await rt.command('stop')
+            self.feedback()
+            await self.flush()
+            call.reset_mock()
+            rt.schedule()
+            await self.flush()
+            self.assertFalse(rt.preheat.active)
+            self.assertFalse(rt.gate.armed)
+            call.assert_not_awaited()
+
+    async def test_preheat_excludes_other_site_and_does_not_start_from_boot_on(self):
+        for at_site in (False,True):
+            entry=await self.create(**self.preheat_options(active=True,at_site=at_site))
+            with patch.object(type(self.hass.services),'async_call',new_callable=AsyncMock) as call:
+                entry.runtime_data.schedule()
+                await self.flush()
+                self.assertFalse(entry.runtime_data.gate.armed)
+                call.assert_not_awaited()
+            await self.hass.config_entries.async_remove(entry.entry_id)
+
+    async def test_general_takeover_requires_site_and_actual_running_charge(self):
+        options=self.preheat_options(automatic=True)
+        self.hass.states.async_set('sensor.family_soc',40,{'unit_of_measurement':'%'})
+        entry=await self.create(**options)
+        rt=entry.runtime_data
+        self.assertFalse(rt.gate.armed)
+        with patch.object(type(self.hass.services),'async_call',new_callable=AsyncMock) as call:
+            self.feedback(alw=True,amp=10,nrg=[230,0,0,0,0,0,0,0,0,0,0,2300])
+            await self.flush()
+            self.assertTrue(rt.gate.armed)
+            self.assertEqual(rt.prefs['current'],10)
+            call.assert_not_awaited()
+
+    async def test_preheat_metadata_updates_live_without_reloading_owned_session(self):
+        import copy
+        options=self.preheat_options()
+        self.hass.states.async_set('sensor.family_soc',40,{'unit_of_measurement':'%'})
+        entry=await self.create(**options)
+        rt=entry.runtime_data
+        with patch.object(type(self.hass.services),'async_call',new_callable=AsyncMock) as call:
+            await rt.command('start')
+            self.feedback(alw=True,nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+            await self.flush()
+            updated=copy.deepcopy(rt.settings)
+            updated['vehicle_profiles'][0]['auto_takeover']=True
+            call.reset_mock()
+            self.hass.config_entries.async_update_entry(entry,options=updated)
+            await self.flush()
+            self.assertIs(entry.runtime_data,rt)
+            self.assertTrue(rt.gate.armed)
+            self.assertTrue(rt.settings['vehicle_profiles'][0]['auto_takeover'])
+            call.assert_not_awaited()
 
     async def test_ui_adoption_retains_current_change_deadline_and_emits_no_start(self):
         opts = self.outputs() | {"current_change_delay_s": 30}
@@ -443,19 +539,58 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(rt.gate.error, "vehicle_soc_invalid")
             self.assertEqual(call.await_args.args[:2], ("switch", "turn_off"))
 
-    async def test_recovered_owned_journal_only_stops(self):
+    async def test_restart_reconciles_running_charge_without_changing_outputs(self):
         with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
             entry = await self.create(**self.outputs())
             rt = entry.runtime_data
-            await rt.store.async_save({"prefs": rt.prefs, "journal": {"owned": True}})
-            self.feedback(alw=True, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1380])
+            await rt.store.async_save({"prefs": rt.prefs | {"current":16,"phase":"3 PH"}, "journal": {"owned": True,"armed":True}})
+            self.feedback(alw=True,amp=10, nrg=[230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2300])
             await self.flush()
             with patch.object(rt.store, "async_save", new_callable=AsyncMock):
                 await self.hass.config_entries.async_reload(entry.entry_id)
                 await self.flush()
+            resumed=entry.runtime_data
+            self.assertTrue(resumed.gate.armed)
+            self.assertEqual(resumed.prefs['current'],10)
+            self.assertEqual(resumed.prefs['phase'],'1 PH')
+            call.assert_not_awaited()
+
+    async def test_restart_does_not_start_stopped_wallbox_and_preserves_pending_stop(self):
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            entry=await self.create(**self.outputs())
+            rt=entry.runtime_data
+            await rt.store.async_save({"prefs":rt.prefs,"journal":{"owned":True,"armed":True}})
+            with patch.object(rt.store,"async_save",new_callable=AsyncMock):
+                await self.hass.config_entries.async_reload(entry.entry_id)
+                await self.flush()
             self.assertFalse(entry.runtime_data.gate.armed)
-            self.assertEqual(call.await_args.args[:2], ("switch", "turn_off"))
-            self.assertTrue(all(c.args[:2] == ("switch", "turn_off") for c in call.await_args_list))
+            call.assert_not_awaited()
+            rt=entry.runtime_data
+            await rt.store.async_save({"prefs":rt.prefs,"journal":{"owned":True,"armed":False,"pending":{"kind":"allow","value":False}}})
+            self.feedback(alw=True,nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+            await self.flush()
+            with patch.object(rt.store,"async_save",new_callable=AsyncMock):
+                await self.hass.config_entries.async_reload(entry.entry_id)
+                await self.flush()
+            self.assertFalse(entry.runtime_data.gate.armed)
+            self.assertEqual(call.await_args.args[:2],("switch","turn_off"))
+
+    async def test_restart_waits_without_outputs_until_feedback_returns(self):
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            entry=await self.create(**self.outputs())
+            rt=entry.runtime_data
+            await rt.store.async_save({"prefs":rt.prefs,"journal":{"owned":True,"armed":True}})
+            self.hass.states.async_set('sensor.test_feedback','unavailable')
+            await self.flush()
+            with patch.object(rt.store,"async_save",new_callable=AsyncMock):
+                await self.hass.config_entries.async_reload(entry.entry_id)
+                await self.flush()
+            self.assertEqual(entry.runtime_data.gate.status,'waiting_reconcile')
+            call.assert_not_awaited()
+            self.feedback(alw=True,nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+            await self.flush()
+            self.assertTrue(entry.runtime_data.gate.armed)
+            call.assert_not_awaited()
 
     async def test_target_uses_selected_car_and_stop(self):
         opts = self.outputs()

@@ -1,4 +1,5 @@
 """Vehicle identity resolution; never mix SOCs or silently select another car."""
+
 import re
 from dataclasses import dataclass
 
@@ -9,21 +10,47 @@ def profiles(raw):
     result = []
     for p in raw:
         required = {"id", "name", "soc_entity", "identity_entity", "identity_value"}
-        if not isinstance(p, dict) or not required <= set(p) or set(p) - required - {"identity_is_wallbox_specific"}:
+        if (
+            not isinstance(p, dict)
+            or not required <= set(p)
+            or set(p) - required - {"identity_is_wallbox_specific", "preheat_entity", "preheat_value", "auto_takeover"}
+        ):
             raise ValueError("invalid_vehicle_profile")
         if "identity_is_wallbox_specific" in p and type(p["identity_is_wallbox_specific"]) is not bool:
             raise ValueError("invalid_vehicle_identity")
+        if "auto_takeover" in p and type(p["auto_takeover"]) is not bool:
+            raise ValueError("invalid_vehicle_identity")
         if not isinstance(p["id"], str) or p["id"] in ("auto", "none") or not re.fullmatch(r"[a-z0-9_]{1,40}", p["id"]):
             raise ValueError("invalid_vehicle_id")
-        if not isinstance(p["name"], str) or not 1 <= len(p["name"].strip()) <= 60 or p["name"] in ("Automatisch", "Ohne SOC"):
+        if (
+            not isinstance(p["name"], str)
+            or not 1 <= len(p["name"].strip()) <= 60
+            or p["name"] in ("Automatisch", "Ohne SOC")
+        ):
             raise ValueError("invalid_vehicle_name")
-        for k, domains in (("soc_entity", "sensor|number"), ("identity_entity", "sensor|binary_sensor|switch|input_boolean")):
+        for k, domains in (
+            ("soc_entity", "sensor|number"),
+            ("identity_entity", "sensor|binary_sensor|switch|input_boolean"),
+        ):
             if not isinstance(p[k], str) or p[k] and not re.fullmatch(r"(?:" + domains + r")\.[a-z0-9_]+", p[k]):
                 raise ValueError("invalid_vehicle_source")
         if not isinstance(p["identity_value"], str) or not p["identity_value"] or len(p["identity_value"]) > 80:
             raise ValueError("invalid_vehicle_identity")
+        entity = p.get("preheat_entity", "")
+        value = p.get("preheat_value", "on")
+        if (
+            not isinstance(entity, str)
+            or entity
+            and not re.fullmatch(r"(?:sensor|binary_sensor|switch|input_boolean)\.[a-z0-9_]+", entity)
+            or not isinstance(value, str)
+            or not value
+            or len(value) > 80
+        ):
+            raise ValueError("invalid_vehicle_preheat")
         result.append(dict(p))
-    if len({p["id"] for p in result}) != len(result) or len({p["name"].strip().casefold() for p in result}) != len(result):
+    if len({p["id"] for p in result}) != len(result) or len({p["name"].strip().casefold() for p in result}) != len(
+        result
+    ):
         raise ValueError("duplicate_vehicle")
     return result
 

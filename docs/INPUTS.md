@@ -37,3 +37,16 @@ The feedback state is the actual snapshot time as Unix seconds. Attributes conta
 ## CPU and privacy
 
 Configured source events are batched over 250 ms, with a single required deadline callback. No new periodic device polling. The optional 256-decision RAM journal is off by default. Diagnostic exports omit entity IDs/credentials but may reveal consumption and timestamps: review before sharing.
+
+
+## Running-session continuity and preconditioning
+
+An HA restart is not a Stop request. A previously owned running session is reconciled against fresh measured permission, EV power, current, phases and site-qualified vehicle identity. Confirmed current/phases become the startup baseline; unacknowledged old slider/phase commands are not replayed. Missing feedback waits without output changes. A physically stopped or waiting wallbox is never started from saved intent. An explicitly pending Stop remains effective.
+
+Each vehicle profile may opt into `auto_takeover` for an already-running charge. It requires a fresh, unique wallbox/site-specific plug identity, fresh actual EV power above 50 W and the previous-controller interlock. It does not start an idle charger.
+
+An optional per-vehicle `preheat_entity` / `preheat_value` authorizes preconditioning supply. A newly active, site-qualified signal may start the configured wallbox at its native minimum current, using the same SCC actuator and acknowledgement path. No heating command is sent to the car. Current phases are retained. The normal user preferences and car target remain saved; the target may be exceeded only while this explicit preconditioning override is active. When preconditioning ends, a session created only for preheat stops; an existing session returns to its normal policy. The existing 30-minute bound prevents a stuck climate signal from holding the override indefinitely. Loading an ON at startup does not start an idle charger. Stop blocks preheat until a confirmed OFF/new cycle.
+
+Sunrise/sunset do not alter an ongoing MAN session. The automatic mode is deferred until that session ends; an explicit mode choice cancels the deferred change.
+
+Display Fast/Slow depend on measured grid, EV power and battery power, not on the availability of individual PV sources or actuator ownership. PV readings remain required where physical charging policy needs them. A display-only browser cache retains genuine power values and curve/filtered values across refresh; retained values are visibly labelled and never enter charging policy or replace wallbox feedback.

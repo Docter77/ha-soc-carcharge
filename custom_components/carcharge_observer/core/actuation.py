@@ -32,7 +32,7 @@ class Actuator:
         self.offline = False
 
     def journal(self):
-        return {"owned": self.owned, "pending": self.pending, "last_switch": self.last_switch}
+        return {"owned": self.owned, "armed": self.armed, "pending": self.pending, "last_switch": self.last_switch}
 
     def start(self, s, cfg):
         if self.owned or not s.charger.valid(s.now, cfg) or s.charger.error or not s.charger.connected:

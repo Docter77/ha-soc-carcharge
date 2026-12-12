@@ -12,7 +12,7 @@
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
 
-`/carcharge_observer_static/carcharge-debug-card-v20.js`
+`/carcharge_observer_static/carcharge-debug-card-v21.js`
 
 Dann eine manuelle Karte hinzufügen:
 

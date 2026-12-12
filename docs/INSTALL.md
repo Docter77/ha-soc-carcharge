@@ -26,7 +26,7 @@ Automatic selection requires one unambiguous match. A manual selection conflicti
 3. Confirm exclusive control and enable SCC control. It starts disarmed. Source/output validation must succeed. It does not adopt external charging on HA startup; an explicit Take over action or newly operated slider with the optional quiet-time setting can adopt a freshly confirmed running session.
 4. Choose MAN, the correct vehicle, 1 PH and the installation's minimum permitted current. Press Start and verify the actual wallbox/car response. Press Stop and verify confirmed current-free state.
 5. Separately test current changes, selected vehicle SOC, disconnection, telemetry loss and recovery. Test phase switching only on hardware that supports it, with stop/current-free/phase confirmation.
-6. Restore observation mode or the previous controller if commissioning fails. Stop and confirm before setup changes, reload or removal. Following an interrupted owned session SCC attempts stop reconciliation, never automatic resume.
+6. Restore observation mode or the previous controller if commissioning fails. Stop and confirm before setup changes, reload or removal. Following a restart SCC reconciles a previously owned running session to fresh measured current/phases without a restart-induced stop; a stopped wallbox stays stopped.
 
 Generic output entities must actually control the selected charger, with separate trustworthy feedback. Mapping a helper alone is not proof of device operation. SCC checks duplicate output ownership between its own instances, not all third-party controllers.
 
@@ -34,7 +34,7 @@ Generic output entities must actually control the selected charger, with separat
 
 HACS bundles the assets. After loading the integration, add this module in dashboard resources:
 
-`/carcharge_observer_static/carcharge-debug-card-v20.js`
+`/carcharge_observer_static/carcharge-debug-card-v21.js`
 
 Add a manual card:
 

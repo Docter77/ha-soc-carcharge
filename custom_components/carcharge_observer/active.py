@@ -22,6 +22,7 @@ from .outputs import check_outputs, output_call
 from .core.preferences import PREFS, current_limit, load_preferences, updated_preferences, validate_preference
 from .telemetry import vehicle_readings, telemetry
 from .battery_limit import BatteryLimit
+from .preheat import Preheat
 
 LOG = logging.getLogger(__name__)
 class ActiveRuntime(DataUpdateCoordinator):
@@ -51,12 +52,25 @@ class ActiveRuntime(DataUpdateCoordinator):
         self.metrics = PowerMetrics()
         self.display_vehicle = None
         self.last_current_request_at = None  # RAM only; never restores a control intent.
+        self.recovery_journal = None
+        self.preheat = Preheat(self)
+        self.pending_sun_mode = None
 
     async def initialize(self):
         saved = await self.store.async_load() or {}
         self.prefs, self.vehicle_targets = load_preferences(self.settings, saved)
         self.battery_limit = BatteryLimit(self, saved.get("battery_limit"))
-        self.gate = Actuator(saved.get("journal"))
+        self.preheat = Preheat(self, saved.get("preheat"))
+        self.pending_sun_mode = saved.get("pending_sun_mode") if saved.get("pending_sun_mode") in ("AUTO","MAN") else None
+        journal = saved.get("journal") or {}
+        pending = journal.get("pending") or {}
+        explicit_stop = pending.get("kind") == "allow" and pending.get("value") is False
+        # A restart itself never revokes permission or replays an old current/phase
+        # command. Resume only this previously owned, still genuinely running
+        # session; explicit Stop remains a durable intent.
+        self.recovery_journal = journal if journal.get("owned") and journal.get("armed") is not False and not explicit_stop else None
+        self.gate = Actuator(journal if explicit_stop else None)
+        self.gate.last_switch = journal.get("last_switch")
         self.preferences_loaded = True
         for profile in self.settings["vehicle_profiles"]:
             for key in ("soc_entity", "identity_entity"):
@@ -85,6 +99,8 @@ class ActiveRuntime(DataUpdateCoordinator):
                 sources.add(p["soc_entity"])
             if p["identity_entity"]:
                 sources.add(p["identity_entity"])
+            if p.get("preheat_entity"):
+                sources.add(p["preheat_entity"])
         self.unsubscribe = async_track_state_change_event(self.hass, list(sources), self._changed)
         self._schedule_sun()
         self.schedule()
@@ -96,10 +112,35 @@ class ActiveRuntime(DataUpdateCoordinator):
         if self.prefs["sun_mode_switch"]:
             from homeassistant.helpers.event import async_track_sunrise, async_track_sunset
             async def sunrise():
-                await self.preference("mode", "AUTO")
+                await self.sun_mode("AUTO")
             async def sunset():
-                await self.preference("mode", "MAN")
+                await self.sun_mode("MAN")
             self.sun_unsubscribers = [async_track_sunrise(self.hass, sunrise), async_track_sunset(self.hass, sunset)]
+
+    async def update_vehicle_metadata(self, settings):
+        # Called only after validating that outputs, SOC and identity sources,
+        # limits and all other controller settings are unchanged.
+        async with self.lock:
+            self.settings=settings
+            sources=set(source_ids(settings))
+            sources.update(settings[k] for k in ('allow_output','current_output','phase_output','battery_current_output') if settings[k])
+            for p in settings['vehicle_profiles']:
+                sources.update(p.get(k) for k in ('soc_entity','identity_entity','preheat_entity') if p.get(k))
+            if self.unsubscribe:
+                self.unsubscribe()
+            self.unsubscribe=async_track_state_change_event(self.hass,list(sources),self._changed)
+        self.schedule()
+
+    async def sun_mode(self, mode):
+        async with self.lock:
+            s,_=self.snapshot()
+            running=s.charger.allowed is True and s.ev_power_w and s.ev_power_w.valid(s.now,self.policy.charger_max_age_s,50.01,1000000)
+            if self.prefs['mode']=='MAN' and (self.gate.owned and self.gate.armed or running):
+                self.pending_sun_mode=mode
+                await self.save()
+                self.schedule()
+                return
+        await self.preference('mode',mode)
 
     def _validate_pref(self, key, value):
         validate_preference(self.settings, self.prefs, key, value)
@@ -109,6 +150,8 @@ class ActiveRuntime(DataUpdateCoordinator):
         async with self.lock:
             if key == "vehicle" and self.gate.owned:
                 raise ValueError("stop_before_vehicle_change")
+            if key == "mode" or key == "sun_mode_switch" and not value:
+                self.pending_sun_mode = None
             previous = self.prefs, self.vehicle_targets
             auto_vehicle = self.identify().profile_id if key == "vehicle_target" and self.prefs["vehicle"] == "auto" else None
             self.prefs, self.vehicle_targets = updated_preferences(
@@ -129,8 +172,10 @@ class ActiveRuntime(DataUpdateCoordinator):
 
     async def save(self):
         await self.store.async_save({
-            "prefs": self.prefs, "vehicle_targets": self.vehicle_targets, "journal": self.gate.journal(),
+            "prefs": self.prefs, "vehicle_targets": self.vehicle_targets, "journal": self.recovery_journal or self.gate.journal(),
             "battery_limit": self.battery_limit.lease,
+            "preheat": self.preheat.journal(),
+            "pending_sun_mode": self.pending_sun_mode,
         })
 
     def identify(self, *, new_session=False):
@@ -218,6 +263,8 @@ class ActiveRuntime(DataUpdateCoordinator):
                     self.memory = Memory()
                 self.fault = None
             elif name == "stop":
+                self.recovery_journal = None
+                self.preheat.stop()
                 # An explicit user Stop may stop an externally started charge.
                 # Journal a stop-only claim before transport, even with missing
                 # telemetry; never convert it into permission to start charging.
@@ -315,6 +362,77 @@ class ActiveRuntime(DataUpdateCoordinator):
         if self.cancel:
             self.cancel()
             self.cancel = None
+        if self.recovery_journal:
+            s, issues = self.snapshot()
+            self.last_snapshot = s
+            guard = self.settings["external_controller_entity"]
+            ready = s.charger.valid(s.now, self.policy) and s.ev_power_w and s.ev_power_w.valid(s.now, self.policy.charger_max_age_s, 0, 1000000)
+            if not ready:
+                self.gate.status = "waiting_reconcile"
+                self.waiting_reason = "restart_waiting_feedback"
+                self._publish(None, issues)
+                return
+            if s.charger.allowed is not True or s.ev_power_w.value <= 50 or not s.charger.connected:
+                # The physical wallbox is stopped/waiting: never create a new
+                # charge from a saved session, even if it used to be armed.
+                self.recovery_journal = None
+                self.waiting_reason = None
+                await self.save()
+            elif s.charger.error or guard and (not self.hass.states.get(guard) or self.hass.states.get(guard).state != "off"):
+                self.gate.status = "waiting_reconcile"
+                self.waiting_reason = "restart_waiting_exclusive_control"
+                self._publish(None, issues)
+                return
+            else:
+                try:
+                    selected = self.identify(new_session=True)
+                except ValueError:
+                    self.gate.status = "waiting_reconcile"
+                    self.waiting_reason = "restart_waiting_vehicle"
+                    self._publish(None, issues)
+                    return
+                if s.vehicle_soc_configured and s.vehicle_soc is None:
+                    self.gate.status = "waiting_reconcile"
+                    self.waiting_reason = "restart_waiting_vehicle_soc"
+                    self._publish(None, issues)
+                    return
+                self.vehicle_lock = selected
+                self.gate.adopt(s, self.policy)
+                # Actual confirmed current/phases are the startup baseline;
+                # an unacknowledged pre-restart slider value is not replayed.
+                self.prefs = self.prefs | {"current":s.charger.current_a}
+                if self.prefs["phase"] != "AUTO":
+                    self.prefs["phase"] = f"{s.charger.phases} PH"
+                self.memory = Memory(mode=s.mode)
+                self.recovery_journal = None
+                self.waiting_reason = "charging_reconciled"
+                await self.save()
+                self._publish(None, issues)
+                self.schedule()
+                return
+        preheat_snapshot, _ = self.snapshot()
+        if not self.gate.owned and preheat_snapshot.charger.allowed is True:
+            try:
+                selected=self.identify(new_session=True)
+                profile=next((p for p in self.settings['vehicle_profiles'] if p['id']==selected.profile_id),{})
+                identity=state(self.hass.states,profile['identity_entity'])
+                guard=self.settings['external_controller_entity']
+                exclusive=not guard or self.hass.states.get(guard) and self.hass.states.get(guard).state=='off'
+                if (profile.get('auto_takeover') is True and profile.get('identity_is_wallbox_specific',True)
+                        and identity.state==profile['identity_value'] and 0<=preheat_snapshot.now-timestamp(identity)<=120
+                        and exclusive and (not preheat_snapshot.vehicle_soc_configured or preheat_snapshot.vehicle_soc is not None)):
+                    self.gate.adopt(preheat_snapshot,self.policy)
+                    self.vehicle_lock=selected
+                    if self.last_current_request_at is None:
+                        self.prefs=self.prefs|{'current':preheat_snapshot.charger.current_a}
+                    if self.prefs['phase']!='AUTO':
+                        self.prefs['phase']=f'{preheat_snapshot.charger.phases} PH'
+                    self.memory=Memory(mode=preheat_snapshot.mode,current_target_a=int(self.prefs['current']),
+                                       current_target_since=self.last_current_request_at)
+                    await self.save()
+            except (ValueError,KeyError):
+                pass
+        await self.preheat.update(preheat_snapshot)
         identity_issue = None
         if self.gate.armed and self.vehicle_lock:
             try:
@@ -331,10 +449,13 @@ class ActiveRuntime(DataUpdateCoordinator):
             self.gate.fail(self.battery_limit.error)
         if identity_issue:
             issues += (identity_issue,)
-        if self.gate.armed and s.vehicle_soc_configured and s.vehicle_soc is None:
+        if self.gate.armed and not self.preheat.active and s.vehicle_soc_configured and s.vehicle_soc is None:
             # Missing car SOC must not turn a bounded MAN session into unlimited charging.
             self.gate.fail("vehicle_soc_invalid")
-        d, self.memory = evaluate(self.policy, s, self.memory)
+        control_snapshot = replace(s, mode=Mode.MANUAL_DIRECT, manual_current_a=self.policy.min_current_a,
+                                   user_current_limit_a=self.policy.min_current_a,
+                                   vehicle_soc_configured=False, vehicle_soc=None) if self.preheat.active else s
+        d, self.memory = evaluate(self.policy, control_snapshot, self.memory)
         allow = self.gate.armed and d.action in (Action.START, Action.SET_CURRENT, Action.NOOP)
         if d.action in (Action.NOOP, Action.WAIT):
             allow = s.charger.allowed is True
@@ -342,8 +463,8 @@ class ActiveRuntime(DataUpdateCoordinator):
         if self.memory.power_missing_since is not None:
             allow = s.charger.allowed is True
         current = int(d.current_a or s.charger.current_a or 6)
-        phases, phase_due = self.target_phase(s)
-        if s.vehicle_soc_configured and self.prefs["mode"] == "AUTO":
+        phases, phase_due = (s.charger.phases, None) if self.preheat.active else self.target_phase(s)
+        if not self.preheat.active and s.vehicle_soc_configured and self.prefs["mode"] == "AUTO":
             if not s.vehicle_soc:
                 allow = s.charger.allowed is True
                 current = s.charger.current_a
@@ -378,6 +499,10 @@ class ActiveRuntime(DataUpdateCoordinator):
             output = self.gate.step(s, self.policy, allow=allow, current=current, phases=phases)
         if not self.gate.owned:
             self.vehicle_lock = None
+            if self.pending_sun_mode and s.charger.allowed is False:
+                self.prefs,self.vehicle_targets=updated_preferences(self.settings,self.prefs,self.vehicle_targets,'mode',self.pending_sun_mode)
+                self.pending_sun_mode=None
+                await self.save()
         if output or before != self.gate.journal():
             await self.save()
         if output:
@@ -395,6 +520,8 @@ class ActiveRuntime(DataUpdateCoordinator):
         self._publish(d, issues)
         if self.gate.owned:
             due = [x for x in (self.gate.next_at, phase_due, next_deadline(s, self.policy, d)) if x and x > s.now]
+            if self.preheat.active and self.preheat.since is not None:
+                due.append(max(s.now+.05,self.preheat.since+1800))
             if due:
                 self.cancel = async_call_later(self.hass, max(0.05, min(due) - s.now), self.schedule)
 
@@ -441,6 +568,9 @@ class ActiveRuntime(DataUpdateCoordinator):
             "vehicle_id": self.vehicle_lock.profile_id if self.vehicle_lock else self.display_vehicle,
             "armed": self.gate.armed,
             "owned": self.gate.owned,
+            "preheat_active": self.preheat.active,
+            "preheat_vehicle": self.preheat.vehicle,
+            "pending_sun_mode": self.pending_sun_mode,
         }
         data.update(
             {
@@ -499,8 +629,8 @@ class ActiveRuntime(DataUpdateCoordinator):
             self.async_set_updated_data(data)
 
     async def shutdown(self):
-        # Preserve ownership for stop reconciliation after reload; never auto-resume.
-        self.gate.stop()
+        # Persist intent without issuing Stop merely because HA is shutting down.
+        # Startup only reconciles an actually running charge, never starts idle.
         if self.preferences_loaded:
             await self.save()
         self.closed = True

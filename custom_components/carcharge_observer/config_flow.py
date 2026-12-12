@@ -22,6 +22,7 @@ from .settings import (
     DERIVED,
     TARGET_MODES,
     validate,
+    vehicle_metadata_only,
     BOOLEAN_SOURCES,
     FEEDBACK_MODES,
 )
@@ -172,7 +173,7 @@ class VehicleSetup:
 
         runtime = getattr(getattr(self, "config_entry", None), "runtime_data", None)
 
-        if runtime and getattr(runtime, "gate", None) and runtime.gate.owned:
+        if runtime and getattr(runtime, "gate", None) and runtime.gate.owned and not vehicle_metadata_only(runtime.settings,self.pending):
             return self.async_abort(reason="stop_before_setup")
 
         return self.async_create_entry(
@@ -245,6 +246,9 @@ class VehicleSetup:
                 "identity_entity": user_input.get("identity_entity", ""),
                 "identity_value": user_input.get("identity_value", "on"),
                 "identity_is_wallbox_specific": user_input.get("identity_is_wallbox_specific", False),
+                "preheat_entity": user_input.get("preheat_entity", ""),
+                "preheat_value": user_input.get("preheat_value", "on"),
+                "auto_takeover": user_input.get("auto_takeover", False),
             }
 
             try:
@@ -271,13 +275,16 @@ class VehicleSetup:
         for key, domains in (
             ("soc_entity", ["sensor", "number"]),
             ("identity_entity", ["sensor", "binary_sensor", "switch", "input_boolean"]),
+            ("preheat_entity", ["sensor", "binary_sensor", "switch", "input_boolean"]),
         ):
             fields[vol.Optional(key, description={"suggested_value": current.get(key, "")})] = selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=domains)
             )
 
         fields[vol.Required("identity_value", default=current.get("identity_value", "on"))] = str
+        fields[vol.Optional("preheat_value", default=current.get("preheat_value", "on"))] = str
         fields[vol.Required("identity_is_wallbox_specific", default=current.get("identity_is_wallbox_specific", False))] = bool
+        fields[vol.Optional("auto_takeover", default=current.get("auto_takeover", False))] = bool
 
         return self.async_show_form(step_id="vehicle", data_schema=vol.Schema(fields), errors=errors)
 
@@ -364,10 +371,9 @@ class ObserverOptions(VehicleSetup, config_entries.OptionsFlow):
             try:
                 runtime = getattr(self.config_entry, "runtime_data", None)
 
-                if runtime and getattr(runtime, "gate", None) and runtime.gate.owned:
-                    raise ValueError("stop_before_setup")
-
                 data = validate({"vehicle_profiles": defaults.get("vehicle_profiles", [])} | user_input)
+                if runtime and getattr(runtime,"gate",None) and runtime.gate.owned and not vehicle_metadata_only(runtime.settings,data):
+                    raise ValueError("stop_before_setup")
 
                 check_sources(self.hass, data)
 

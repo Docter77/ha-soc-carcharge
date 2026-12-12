@@ -16,9 +16,6 @@ class PowerMetrics:
         if s.has_battery:
             rows.append(s.battery_discharge_w)
             ranges.append((-100000, 100000))
-        if c.soc_current_enabled:
-            rows.append(s.pv_power_w)
-            ranges.append((0, 1000000))
         if any(r is None or not r.valid(s.now, c.power_max_age_s, *bounds) for r, bounds in zip(rows, ranges)):
             self.held = True
             return self.data | {"calculation_held": True, "calculation_reason": "power_data_missing"}

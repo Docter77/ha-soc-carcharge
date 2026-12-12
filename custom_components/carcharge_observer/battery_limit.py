@@ -16,7 +16,7 @@ class BatteryLimit:
         if not entity:
             return True
         self.error = None
-        manual = rt.gate.owned and rt.gate.armed and rt.prefs["mode"] == "MAN"
+        manual = rt.gate.owned and rt.gate.armed and (rt.prefs["mode"] == "MAN" or getattr(getattr(rt,"preheat",None),"active",False))
         soc = snapshot.battery_soc.value if snapshot.battery_soc and snapshot.battery_soc.valid(snapshot.now, rt.policy.power_max_age_s, 0, 100) else None
         if manual and soc is None:
             # Missing RCT SOC is telemetry loss, not a confirmed reserve breach.

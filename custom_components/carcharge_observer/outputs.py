@@ -119,8 +119,8 @@ def check_vehicles(hass, d):
 
     registry = entity_registry.async_get(hass)
     for profile in d["vehicle_profiles"]:
-        for key in ("soc_entity", "identity_entity"):
-            entity = profile[key]
+        for key in ("soc_entity", "identity_entity", "preheat_entity"):
+            entity = profile.get(key, "")
             if not entity:
                 continue
             row = hass.states.get(entity)

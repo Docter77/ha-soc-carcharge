@@ -6,7 +6,7 @@
 
 The **Bedienung** page displays real Home Assistant measurements in both observation and control mode. Observation may save SCC preferences, but cannot start, stop or command the charger. Charging requires explicit output mapping and exclusive-control confirmation in setup. The previous wallbox writer must be disabled first.
 
-SCC stores the wallbox profile (11/22 kW), selected vehicle, MAN/AUTO, phases, current, house target and reserve in Home Assistant. The auto target SOC is stored **separately for each vehicle**. Preferences survive a browser reload and HA restart; a saved preference never resumes charging. A 22 kW profile cannot raise the installation, cable or measured charger limits. The isolated laboratory stores its own preferences in the browser and never restores a running simulation.
+SCC stores the wallbox profile (11/22 kW), selected vehicle, MAN/AUTO, phases, current, house target and reserve in Home Assistant. The auto target SOC is stored **separately for each vehicle**. Preferences survive a browser reload and HA restart; a saved preference never starts a stopped charger. A 22 kW profile cannot raise the installation, cable or measured charger limits. The isolated laboratory stores its own preferences in the browser and never restores a running simulation.
 
 The laboratory is optional and hidden from the normal integration dashboard. To show it deliberately, use `show_laboratory: true` in the dashboard card. The public online simulator remains independent.
 
@@ -55,7 +55,7 @@ HACS layout, bundled dashboard, generic setup and native controls are prepared. 
 
 This is an experimental candidate. Electrical installation limits and correct measurement topology must be supplied by the installer. SCC checks duplicate outputs among SCC instances; it does not automatically disable or reliably detect every external competing controller. No thermal model, universal forecast/day/night target generator or hardware certification is provided. Use a valid external target source or a fixed target. Battery discharge allocation zero means no additional battery allocation.
 
-Active settings and commands are persisted. An interrupted owned session is recovered toward confirmed stop, never an automatic restart. Stop and wait for confirmation before unloading or changing setup. Dashboard resource/card registration is currently manual; assets are bundled and require no separate download.
+Active settings and commands are persisted. A previously owned session is reconciled to fresh actual wallbox state without a restart-induced output. A stopped wallbox is never started from saved intent. Stop and wait for confirmation before unloading or changing setup. Dashboard resource/card registration is currently manual; assets are bundled and require no separate download.
 
 ## Development
 
@@ -103,6 +103,19 @@ Stop is always clickable in the active dashboard and attempts the mapped permiss
 For shared vehicles, an automatically qualifying plugged-in signal must include this wallbox's site/zone. A car charging at another home is excluded. See [site-qualified vehicle readings](docs/VEHICLE_IDENTITY.md). The compact sidebar shows MAN battery use/SOC-floor controls in MAN and AUTO house-target/reserve controls in AUTO. The default public Mercedes drawing and its source are documented in [artwork](docs/ARTWORK.md); household photographs and license plates are excluded.
 
 
-Explicit running-session takeover: the Start control becomes Take over for a confirmed, fresh, already charging wallbox. This emits no start/stop output. A site may opt in with card option `auto_takeover_after_s: 3`: new slider interaction then adopts the ongoing session after 3 quiet seconds, rechecking feedback, connection, permission and measured charging power. Stop, leaving the card, entry changes or invalid feedback cancel this intent. Saved settings and HA startup never schedule takeover. Current changes retain the configured current deadline from the last current preference change.
+Explicit running-session takeover: the Start control becomes Take over for a confirmed, fresh, already charging wallbox. This emits no start/stop output. A site may opt in with card option `auto_takeover_after_s: 3`: new slider interaction then adopts the ongoing session after 3 quiet seconds, rechecking feedback, connection, permission and measured charging power. Stop, leaving the card, entry changes or invalid feedback cancel this intent. Saved settings never schedule a new Start. A previously owned running session is reconciled on startup; explicit per-profile automatic takeover may adopt a freshly confirmed already-running charge. Current changes retain the configured current deadline from the last current preference change.
 
 The saved native number **Strom Wartezeit** sets the current-change quiet period (0–300 seconds), initialized from setup. For three-second slider control, set this number to 3 and the card option `auto_takeover_after_s: 3`. Both can be configured independently. Changing this preference while charging does not unload the controller or restart HA. A fresh, healthy wallbox report still has to acknowledge the actual current.
+
+
+## Running-session continuity and preconditioning
+
+An HA restart is not a Stop request. A previously owned running session is reconciled against fresh measured permission, EV power, current, phases and site-qualified vehicle identity. Confirmed current/phases become the startup baseline; unacknowledged old slider/phase commands are not replayed. Missing feedback waits without output changes. A physically stopped or waiting wallbox is never started from saved intent. An explicitly pending Stop remains effective.
+
+Each vehicle profile may opt into `auto_takeover` for an already-running charge. It requires a fresh, unique wallbox/site-specific plug identity, fresh actual EV power above 50 W and the previous-controller interlock. It does not start an idle charger.
+
+An optional per-vehicle `preheat_entity` / `preheat_value` authorizes preconditioning supply. A newly active, site-qualified signal may start the configured wallbox at its native minimum current, using the same SCC actuator and acknowledgement path. No heating command is sent to the car. Current phases are retained. The normal user preferences and car target remain saved; the target may be exceeded only while this explicit preconditioning override is active. When preconditioning ends, a session created only for preheat stops; an existing session returns to its normal policy. The existing 30-minute bound prevents a stuck climate signal from holding the override indefinitely. Loading an ON at startup does not start an idle charger. Stop blocks preheat until a confirmed OFF/new cycle.
+
+Sunrise/sunset do not alter an ongoing MAN session. The automatic mode is deferred until that session ends; an explicit mode choice cancels the deferred change.
+
+Display Fast/Slow depend on measured grid, EV power and battery power, not on the availability of individual PV sources or actuator ownership. PV readings remain required where physical charging policy needs them. A display-only browser cache retains genuine power values and curve/filtered values across refresh; retained values are visibly labelled and never enter charging policy or replace wallbox feedback.
