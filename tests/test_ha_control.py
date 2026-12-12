@@ -252,7 +252,8 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             rows = [
                 x for x in entity_registry.async_get(self.hass).entities.values() if x.config_entry_id == entry.entry_id
             ]
-            self.assertEqual(len(rows), 20)
+            self.assertEqual(len(rows), 21)
+            self.assertEqual(sum(r.domain == "switch" and r.unique_id == f"{entry.entry_id}_control_preheat_grid" for r in rows), 1)
 
     async def test_current_ack_then_start_and_stop(self):
         with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
