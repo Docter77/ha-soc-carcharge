@@ -1,11 +1,11 @@
 # Install and commission SCC
 
-**0.0.8b3 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
+**0.0.8b4 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
 
 ## Install through HACS
 
 1. Add `https://github.com/Docter77/ha-soc-carcharge` in HACS → Custom repositories, type Integration. No catalog inclusion is claimed.
-2. Enable beta/pre-release versions in HACS and download `v0.0.8b3`. Restart Home Assistant yourself if required; SCC never restarts it.
+2. Enable beta/pre-release versions in HACS and download `v0.0.8b4`. Restart Home Assistant yourself if required; SCC never restarts it.
 3. Settings → Devices & services → Add integration → **SCC – SOC CarCharge**. The stable technical domain remains `carcharge_observer`.
 4. Choose existing measurement entities using [Measurements](INPUTS.md). Select go-e snapshots or generic feedback. Confirm units, signs and feedback meanings.
 5. Choose house-battery SOC curves or simple surplus. Enter actual inverter and current limits, including one-/three-phase limits. For a 22 kW charger, 32 A is valid only when charger, cable and installation all permit it; setup does not infer that from the charger name.
@@ -34,7 +34,7 @@ Generic output entities must actually control the selected charger, with separat
 
 HACS bundles the assets. After loading the integration, add this module in dashboard resources:
 
-`/carcharge_observer_static/carcharge-debug-card-v22.js`
+`/carcharge_observer_static/carcharge-debug-card-v23.js`
 
 Add a manual card:
 

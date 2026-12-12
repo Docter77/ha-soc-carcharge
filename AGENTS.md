@@ -28,4 +28,6 @@ Explicit running-session takeover: the Start control becomes Take over for a con
 - Sunrise/sunset must defer changes to an ongoing MAN session until it ends; manual choices cancel pending solar mode.
 - Fast/Slow display calculation must not depend on PV panel availability. Keep canonical/bundled line endings identical in the committed Git objects, not just the working copy.
 
-- Dashboard v22 may show an optional PV aggregate. Keep it separate from the individual budget sources. Test idle, zero, signed battery power, incomplete readings, repeated timestamps and native filter priority. Never feed cached measurements to display calculations or charging policy.
+- Dashboard v23 may show an optional PV aggregate. Keep it separate from the individual budget sources. Test idle, zero, signed battery power, incomplete readings, repeated timestamps and native filter priority. Never feed cached measurements to display calculations or charging policy.
+
+- Use the selected charging mode for the PV status in both dashboard views. MAN overrides the displayed model command only. Preserve raw diagnostics, filter values and the actual AUTO command.

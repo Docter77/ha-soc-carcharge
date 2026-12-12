@@ -1,3 +1,7 @@
+# 0.0.8b4 — manual charging status
+
+- Show MAN in both dashboard views while manual mode is selected, including during incomplete PV readings. Keep Fast/Slow visible and preserve the original diagnostic state.
+
 # 0.0.8b3 — live power dashboard
 
 - Card v22 can use an existing HA PV total for display. Individual inverter outages remain visible.
