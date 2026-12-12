@@ -50,3 +50,9 @@ An optional per-vehicle `preheat_entity` / `preheat_value` authorizes preconditi
 Sunrise/sunset do not alter an ongoing MAN session. The automatic mode is deferred until that session ends; an explicit mode choice cancels the deferred change.
 
 Display Fast/Slow depend on measured grid, EV power and battery power, not on the availability of individual PV sources or actuator ownership. PV readings remain required where physical charging policy needs them. A display-only browser cache retains genuine power values and curve/filtered values across refresh; retained values are visibly labelled and never enter charging policy or replace wallbox feedback.
+
+## Dashboard total and compatibility filters
+
+The optional card setting `pv_display_entity` selects one total in W or kW in the same AC/DC domain as the configured PV readings. It is never added to the array or used as a control input. The original measurements remain individually diagnosable. If the total is unavailable, the card uses SCC telemetry or labels a retained value.
+
+Before applying its display cache the card can fill missing Fast/Slow values from current AC telemetry. Grid import and battery charging are positive in this telemetry. No second efficiency conversion is applied. The simple policy only subtracts discharge. The SOC policy uses signed battery flow. Filters use the configured time constants and the HA diagnostic update timestamp. Repeated renders cannot advance the filters. An incomplete balance holds prior values and the next valid sample seeds both filters. Native filters take precedence.

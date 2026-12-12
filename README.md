@@ -1,6 +1,6 @@
 # SCC — SOC CarCharge
 
-**BETA 0.0.8b2 · experimental · physical charger acceptance still pending.**
+**BETA 0.0.8b3 · experimental · physical charger acceptance still pending.**
 
 ## Live use and saved settings
 
@@ -9,6 +9,12 @@ The **Bedienung** page displays real Home Assistant measurements in both observa
 SCC stores the wallbox profile (11/22 kW), selected vehicle, MAN/AUTO, phases, current, house target and reserve in Home Assistant. The auto target SOC is stored **separately for each vehicle**. Preferences survive a browser reload and HA restart; a saved preference never starts a stopped charger. A 22 kW profile cannot raise the installation, cable or measured charger limits. The isolated laboratory stores its own preferences in the browser and never restores a running simulation.
 
 The laboratory is optional and hidden from the normal integration dashboard. To show it deliberately, use `show_laboratory: true` in the dashboard card. The public online simulator remains independent.
+
+### Dashboard v22
+
+Use the module `/carcharge_observer_static/carcharge-debug-card-v22.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
+
+The dashboard uses SCC Fast/Slow whenever available. For older backends that omit both when PV is incomplete, it filters the live grid, charger and storage readings independently, including while idle. The first sample seeds both filters. A negative value represents a deficit. Browser calculations have no effect on charging.
 
 ## Map the readings in setup
 
@@ -23,9 +29,9 @@ Use the native HA **Configure** dialog to assign existing entity readings; no in
 | Wallbox | Use an existing coherent go-e API-v2 snapshot, or map generic HA feedback: power, plugged in, permission, error, current, phases, voltage and limits. Output mappings are separate from feedback. |
 | Each car | Assign its own SOC reading and optionally a plugged-in/identity reading with the exact documented connected state. Configure both cars as separate vehicle profiles. |
 
-SCC calculates surplus itself from whole-home grid export, actual charger power and battery discharge. All PV inputs must be available and sufficiently aligned; a missing source is not silently omitted. Values that stay unchanged do not by themselves prove an outage. Check the original measurement time, especially for cloud vehicle data. A generic vehicle plugged-in signal may refer to another charging location; explicitly choose the car when its association with this wallbox is uncertain. Vehicle selection is locked during an owned charging session.
+SCC calculates surplus itself from whole-home grid export, actual charger power and battery discharge. The physical PV budget requires complete, aligned PV inputs. Fast and Slow use grid, EV and battery readings independently. Values that stay unchanged do not by themselves prove an outage. Check the original measurement time, especially for cloud vehicle data. A generic vehicle plugged-in signal may refer to another charging location; explicitly choose the car when its association with this wallbox is uncertain. Vehicle selection is locked during an owned charging session.
 
-[Online simulator](https://docter77.github.io/ha-soc-carcharge/) · [Beta download](https://github.com/Docter77/ha-soc-carcharge/releases/tag/v0.0.8b2) · [Deutsche Installation](docs/INSTALL_DE.md) · [Report an issue](https://github.com/Docter77/ha-soc-carcharge/issues)
+[Online simulator](https://docter77.github.io/ha-soc-carcharge/) · [Beta download](https://github.com/Docter77/ha-soc-carcharge/releases/tag/v0.0.8b3) · [Deutsche Installation](docs/INSTALL_DE.md) · [Report an issue](https://github.com/Docter77/ha-soc-carcharge/issues)
 
 Try the browser-only laboratory without installing HA: adjust PV power, house consumption, house-battery SOC and vehicle SOC under **Umgebung und Störungen**, then advance virtual time. The house-battery SOC is a test input in this laboratory; it is not a physical storage forecast. No connection to a charger or HA is possible from the public simulator.
 
@@ -98,7 +104,7 @@ Fast/Slow surplus and SOC curves are calculated from genuine readings in MAN, wh
 
 Normal current preference changes use the configured stabilization delay (30 seconds in the reference installation), for both increases and decreases. Physical hardware and cable reductions remain immediate. Each vehicle keeps its own target SOC. In vehicle AUTO selection, the displayed target and edits belong to the actually detected vehicle, not to an unrelated default.
 
-Stop is always clickable in the active dashboard and attempts the mapped permission-off output even for external charging, missing telemetry or a failed journal save. It does not arm a session. A running external charge is not silently adopted: stop it explicitly and then start SCC. Missing storage readings or a slow storage-write acknowledgement never introduce a forced charge stop.
+Stop is always clickable in the active dashboard and attempts the mapped permission-off output even for external charging, missing telemetry or a failed journal save. It does not arm a session. Use Take over for a confirmed external charge, or opt into automatic takeover for an identified vehicle at this site. Missing storage readings or a slow storage-write acknowledgement never introduce a forced charge stop.
 
 For shared vehicles, an automatically qualifying plugged-in signal must include this wallbox's site/zone. A car charging at another home is excluded. See [site-qualified vehicle readings](docs/VEHICLE_IDENTITY.md). The compact sidebar shows MAN battery use/SOC-floor controls in MAN and AUTO house-target/reserve controls in AUTO. The default public Mercedes drawing and its source are documented in [artwork](docs/ARTWORK.md); household photographs and license plates are excluded.
 

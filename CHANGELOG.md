@@ -1,3 +1,8 @@
+# 0.0.8b3 — live power dashboard
+
+- Card v22 can use an existing HA PV total for display. Individual inverter outages remain visible.
+- When older backends omit Fast/Slow because one inverter is offline, compute both filters from normalized grid, EV and battery readings. Keep device commands and power-budget checks unchanged.
+
 # 0.0.8b2 — public BETA
 
 - Show genuine telemetry in the default dashboard while observing; optional laboratory stays separate.

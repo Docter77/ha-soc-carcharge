@@ -27,3 +27,5 @@ Explicit running-session takeover: the Start control becomes Take over for a con
 - Per-profile automatic takeover is opt-in and requires unique fresh site identity plus confirmed actual charging. Preconditioning starts are a separate explicit opt-in via the vehicle reading, use native minimum current, preserve phases and are blocked by Stop until a new confirmed cycle.
 - Sunrise/sunset must defer changes to an ongoing MAN session until it ends; manual choices cancel pending solar mode.
 - Fast/Slow display calculation must not depend on PV panel availability. Keep canonical/bundled line endings identical in the committed Git objects, not just the working copy.
+
+- Dashboard v22 may show an optional PV aggregate. Keep it separate from the individual budget sources. Test idle, zero, signed battery power, incomplete readings, repeated timestamps and native filter priority. Never feed cached measurements to display calculations or charging policy.
