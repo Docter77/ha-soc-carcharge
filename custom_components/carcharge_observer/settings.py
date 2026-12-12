@@ -5,7 +5,7 @@ from .core.policy import Config
 from .outputs import validate_outputs
 
 DOMAIN = "carcharge_observer"
-VERSION = "0.0.8b5"
+VERSION = "0.0.8b6"
 REQUIRED = ("feedback_entity", "cable_entity", "hardware_entity")
 GENERIC = (
     "connected_entity",

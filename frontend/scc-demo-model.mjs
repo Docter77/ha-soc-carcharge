@@ -1,0 +1,107 @@
+import {ControlModel} from './carcharge-control-model-v2.mjs';
+import {controlKeys} from './carcharge-live-model-v6.mjs';
+
+// Adapter for the actual dashboard. No Home Assistant instance or network transport.
+export class Demo {
+ constructor(){
+  this.model=new ControlModel();
+  this.cars=[{name:'Orion',soc:40,target:80},{name:'Vega',soc:66,target:90},{name:'City · ohne Klima',soc:55,target:70}];
+  this.car=0; this.site='local'; this.climate=false; this.override=null;
+  this.prefs={preheat_grid:false,sun_mode_switch:false,battery_use:false,battery_soc_limit:30};
+  this.model.setEnvironment({vehicle_soc:this.cars[0].soc});
+ }
+ get sim(){return this.model.sim;}
+ get local(){return this.site==='local';}
+ setSite(site){
+  if(site===this.site)return;
+  if(!['local','away','unplugged'].includes(site))throw Error('Standort ungültig');
+  this.site=site;
+  this.sim.apply({type:'plug',connected:this.local});
+  this.override=null; this.model._configure();
+  this.advance(10);
+ }
+ setClimate(on){
+  if(on===this.climate)return;
+  this.climate=on;
+  if(!on){this.finish();return;}
+  if(!this.prefs.preheat_grid||!this.local||this.car===2||this.sim.phaseState.stage!=='steady')return;
+  const s=this.sim, created=s.mode==='off';
+  if(created&&!this.model.view().canStart)return;
+  const command={mode:'manual_direct',target:100,current:6};
+  s.apply({type:'configure',...command,phase:String(s.plant.phases)});
+  if(created)s.apply({type:'start',...command,reserve:this.model.settings.reserve});
+  this.override={until:s.now+1800,created};
+ }
+ finish(){
+  if(!this.override)return;
+  if(this.override.created)this.model.stop();
+  this.override=null; this.model._configure();
+ }
+ advance(seconds){
+  const s=this.sim;
+  while(seconds>0){
+   const dt=Math.min(seconds,this.override?this.override.until-s.now:1800);
+   // No archive export in this tab. The laboratory has a separate replay journal.
+   if(s.events.length>400)s.events.length=0;
+   const before=s.env.vehicle_soc;
+   s.apply({type:'step',seconds:dt});
+   if(this.override)s.env.vehicle_soc=before; // simulated HVAC consumes incoming energy
+   seconds-=dt;
+   if(this.override&&s.now>=this.override.until)this.finish();
+  }
+ }
+ change(key,value){
+  const m=this.model,s=m.settings;
+  if(key==='stop'){this.override=null;m.stop();m._configure();return;}
+  if(key==='preheat_grid'){this.prefs[key]=value;if(!value)this.finish();return;}
+  if(this.override)throw Error('Während PreCond zuerst stoppen.');
+  if(key==='start'){if(!this.local)throw Error('Kein Auto vor Ort');m.start();}
+  else if(key==='vehicle'){
+   if(m.view().armed||m.view().on)throw Error('Bitte zuerst stoppen.');
+   const next=this.cars.findIndex(c=>c.name===value);
+   if(next<0)throw Error('Profil unbekannt');
+   this.cars[this.car].soc=this.sim.env.vehicle_soc;this.car=next;
+   this.climate=false;m.setEnvironment({vehicle_soc:this.cars[next].soc});m.set('target',this.cars[next].target);
+  }else if(key==='wallbox_profile'){
+   if(m.view().armed||m.view().on)throw Error('Bitte zuerst stoppen.');
+   const {pv_w,house_w,soc,vehicle_soc}=this.sim.env;
+   m.setWallboxProfile(value.split(' ')[0]);m.setEnvironment({pv_w,house_w,soc,vehicle_soc});
+   if(!this.local)this.sim.apply({type:'plug',connected:false});
+  }else if(key==='mode')m.set('mode',value.toLowerCase());
+  else if(key==='phase')m.set('phase',value.split(' ')[0].toLowerCase());
+  else if(key==='current')m.set('current',value);
+  else if(key==='vehicle_target'){m.set('target',value);this.cars[this.car].target=value;}
+  else if(key==='house_target')m.setBattery(value,s.reserve);
+  else if(key==='reserve')m.setBattery(s.houseTarget,value);
+  else if(key in this.prefs)this.prefs[key]=value;
+  else throw Error('Bedienung unbekannt');
+ }
+ context(onChange){
+  const v=this.model.view(), s=this.model.settings, car=this.cars[this.car];
+  const entryId='synthetic',registry=[], states={};
+  const prefs={...this.prefs,vehicle:car.name,wallbox_profile:v.wallboxProfile+' kW',mode:s.mode.toUpperCase(),
+   phase:s.phase==='auto'?'AUTO':s.phase+' PH',current:s.current,vehicle_target:s.target,house_target:s.houseTarget,reserve:s.reserve};
+  const options={vehicle:this.cars.map(c=>c.name),wallbox_profile:['3.7','7.4','11','22'].map(x=>x+' kW'),
+   mode:['MAN','AUTO'],phase:v.maxPhases===1?['1 PH','AUTO']:['1 PH','3 PH','AUTO']};
+  const limits={current:[6,v.maxCurrent,1],vehicle_target:[10,100,10],house_target:[20,90,1],reserve:[0,85,1],battery_soc_limit:[0,95,1]};
+  for(const key of controlKeys){
+   const domain=options[key]?'select':limits[key]?'number':typeof prefs[key]==='boolean'?'switch':'button';
+   const id=domain+'.'+key,[min,max,step]=limits[key]||[];
+   registry.push({entity_id:id,unique_id:entryId+'_control_'+key,config_entry_id:entryId,platform:'carcharge_observer'});
+   states[id]={state:domain==='switch'?(prefs[key]?'on':'off'):String(prefs[key]??'idle'),attributes:{options:options[key],min,max,step}};
+  }
+  const hass={states,callService:async(domain,action,data)=>{
+   this.change(data.entity_id.split('.')[1],domain==='switch'?action==='turn_on':data.value??data.option);
+   onChange();
+  }};
+  states.panel={state:String(v.pv),attributes:{unit_of_measurement:'W'}};
+  const vehicles=this.cars.map((c,id)=>({...c,id:String(id),soc:id===this.car?v.vehicleSoc:c.soc,soc_fresh:true}));
+  const telemetry={...v,allowed:v.on,feedbackValid:true,connected:this.local,batteryPower:-v.battery};
+  const status={telemetry,prefs,vehicles,vehicle_id:String(this.car),vehicle_soc:v.vehicleSoc,vehicle_soc_configured:true,
+   display_target_pct:v.batteryTarget,has_battery:true,observation_only:false,armed:v.armed,owned:v.armed||v.on,
+   preheat_active:!!this.override,reason:this.local?v.detail:'Kein Fahrzeug an diesem Ladepunkt.',
+   pv_command:this.override?'PreCond':v.armed?(v.on?'ON':'HOLD'):'OFF',surplus_fast_w:v.fast,surplus_slow_w:v.slow};
+  return {entryId,registry,hass,simulation:true,attrs:{observation_only:false,control_status:status,sources:{pv_entities:['panel']},
+   policy:{max_current_a:v.maxCurrent,inverter_ac_limit_w:v.inverterLimit,battery_max_soc_pct:v.batteryMaximum,battery_min_soc_pct:this.sim.config.battery_min_soc_pct}}};
+ }
+}

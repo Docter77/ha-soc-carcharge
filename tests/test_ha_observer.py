@@ -170,7 +170,8 @@ class HAObserverTests(unittest.IsolatedAsyncioTestCase):
                 r for r in entity_registry.async_get(self.hass).entities.values() if r.config_entry_id == entry.entry_id
             ]
             self.assertEqual(len([r for r in rows if r.domain == "sensor"]), 6)
-            self.assertEqual(len([r for r in rows if r.domain in ("number", "select", "switch")]), 12)
+            self.assertEqual(len([r for r in rows if r.domain in ("number", "select", "switch")]), 13)
+            self.assertEqual(sum(r.domain == "switch" and r.unique_id == f"{entry.entry_id}_control_preheat_grid" for r in rows), 1)
             self.assertFalse(any(r.domain == "button" for r in rows))
             self.assertFalse(any(domain == DOMAIN for domain in self.hass.services.async_services()))
             self.hass.states.async_set("sensor.test_grid", -4000, {"unit_of_measurement": "W"})

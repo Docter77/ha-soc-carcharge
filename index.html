@@ -10,18 +10,18 @@
     *{box-sizing:border-box}body{margin:0;background:#071923;color:var(--primary-text-color);font-family:system-ui,sans-serif}main{max-width:1450px;margin:auto;padding:24px}header{padding:10px 0 24px}h1{font-size:clamp(25px,4vw,40px);margin:8px 0}p{line-height:1.55;max-width:1000px}a{color:#71d6ff}.badge{display:inline-block;padding:5px 10px;border:1px solid #dcb967;border-radius:20px;color:#edca7d;font-size:12px;letter-spacing:1px}.note{border-left:3px solid #68d5be;padding:10px 15px;background:#102d38;border-radius:5px}.links{display:flex;gap:20px;flex-wrap:wrap;font-size:14px}@media(max-width:600px){main{padding:12px}}
     [hidden]{display:none!important}.views{display:flex;gap:8px;margin:0 0 18px}.views button{padding:12px 18px;border:1px solid #345564;border-radius:10px;background:#102a38;color:#a6becb;font:inherit;cursor:pointer}.views button[aria-selected="true"]{color:#8be6d4;border-color:#68d5be;background:#17443f}header{padding-bottom:12px}h1{font-size:28px}.note{font-size:13px}
   </style>
-  <script type="module" src="./frontend/scc-public-dashboard-v1.mjs"></script>
+  <script type="module" src="./frontend/scc-demo.mjs"></script>
 </head>
 <body><main>
   <header>
-    <span class="badge">BETA 0.0.8b1 · NUR SIMULATION</span>
+    <span class="badge">BETA 0.0.8b6 · NUR SIMULATION</span>
     <h1>SCC · Dashboard-Simulation</h1>
     <p>PV-Leistung, Hausverbrauch, Hausbatterie-SOC und Auto-SOC frei verändern. Teste SOC-Kurven, Reserve, Wolken und Phasenwechsel, ohne Home Assistant oder eine echte Wallbox zu verbinden.</p>
-    <p class="note">Ändere die vier <strong>SIM-Messwerte</strong> direkt über dem Dashboard und klicke <strong>Werte übernehmen</strong>. Mit Start läuft die grafische Simulation im Zeitraffer. PV-Fluss, Ladeleistung und beide Akkustände reagieren auf deine Vorgaben. Das ausführliche Ladelabor bleibt als zweiter Reiter verfügbar; beide haben einen eigenen Testzustand.</p>
-    <nav class="links"><a href="https://github.com/Docter77/ha-soc-carcharge">Integration auf GitHub</a><a href="https://github.com/Docter77/ha-soc-carcharge/releases/tag/v0.0.8b1">BETA herunterladen</a><a href="https://github.com/Docter77/ha-soc-carcharge/blob/main/docs/INSTALL_DE.md">Installation</a></nav>
+    <p class="note">Ändere die vier <strong>SIM-Messwerte</strong> direkt über dem Dashboard und klicke <strong>Werte übernehmen</strong>. Mit Start läuft die grafische Simulation im Zeitraffer. Teste PreCond mit dem Haken auf der Bedienseite und einem neuen Klimastart am lokalen Ladepunkt. PV-Fluss, Ladeleistung und beide Akkustände reagieren auf deine Vorgaben. Das ausführliche Ladelabor bleibt als zweiter Reiter verfügbar; beide haben einen eigenen Testzustand.</p>
+    <nav class="links"><a href="https://github.com/Docter77/ha-soc-carcharge">Integration auf GitHub</a><a href="https://github.com/Docter77/ha-soc-carcharge/releases">BETA herunterladen</a><a href="https://github.com/Docter77/ha-soc-carcharge/blob/main/docs/INSTALL_DE.md">Installation</a></nav>
   </header>
   <nav class="views" role="tablist" aria-label="Simulationsansicht"><button role="tab" data-view="dashboard" aria-selected="true">Dashboard · SIM</button><button role="tab" data-view="laboratory" aria-selected="false">Ladelabor · Details</button></nav>
-  <section id="dashboard"><scc-control-preview-v3></scc-control-preview-v3></section>
+  <section id="dashboard"><div id="inputs"></div><div id="control"></div></section>
   <section id="laboratory" hidden><carcharge-soc-simulator></carcharge-soc-simulator></section>
   <noscript>Für die rein lokale Berechnung im Browser muss JavaScript aktiviert sein.</noscript>
 </main></body>

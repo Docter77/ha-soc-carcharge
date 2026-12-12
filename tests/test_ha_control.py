@@ -127,9 +127,33 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
              'preheat_value':'on','auto_takeover':automatic}]
         return options
 
+    async def test_grid_opt_in_does_not_replay_and_revocation_stops_preheat(self):
+        entry = await self.create(**self.preheat_options())
+        rt = entry.runtime_data
+        self.assertFalse(rt.prefs['preheat_grid'])
+        with patch.object(type(self.hass.services), 'async_call', new_callable=AsyncMock) as call:
+            self.hass.states.async_set('binary_sensor.family_preheat', 'on')
+            await self.flush()
+            await rt.preference('preheat_grid', True)
+            await self.flush()
+            call.assert_not_awaited()
+            self.hass.states.async_set('binary_sensor.family_preheat', 'off')
+            await self.flush()
+            self.hass.states.async_set('binary_sensor.family_preheat', 'on')
+            await self.flush()
+            self.assertTrue(rt.preheat.active)
+            self.feedback(alw=True,nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+            await self.flush()
+            await rt.preference('preheat_grid', False)
+            await self.flush()
+            self.assertFalse(rt.preheat.active)
+            self.assertEqual(call.await_args.args[:2], ('switch', 'turn_off'))
+
     async def test_preheat_starts_at_minimum_above_target_and_stop_latches(self):
         entry=await self.create(**self.preheat_options())
         rt=entry.runtime_data
+        await rt.preference('preheat_grid', True)
+        await self.flush()
         with patch.object(type(self.hass.services),'async_call',new_callable=AsyncMock) as call:
             self.hass.states.async_set('binary_sensor.family_preheat','on')
             await self.flush()
@@ -151,6 +175,7 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
     async def test_preheat_excludes_other_site_and_does_not_start_from_boot_on(self):
         for at_site in (False,True):
             entry=await self.create(**self.preheat_options(active=True,at_site=at_site))
+            await entry.runtime_data.preference('preheat_grid', True)
             with patch.object(type(self.hass.services),'async_call',new_callable=AsyncMock) as call:
                 entry.runtime_data.schedule()
                 await self.flush()
@@ -227,7 +252,8 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             rows = [
                 x for x in entity_registry.async_get(self.hass).entities.values() if x.config_entry_id == entry.entry_id
             ]
-            self.assertEqual(len(rows), 20)
+            self.assertEqual(len(rows), 21)
+            self.assertEqual(sum(r.domain == "switch" and r.unique_id == f"{entry.entry_id}_control_preheat_grid" for r in rows), 1)
 
     async def test_current_ack_then_start_and_stop(self):
         with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:

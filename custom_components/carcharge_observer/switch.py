@@ -4,6 +4,7 @@ from .controls import ControlEntity
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(ControlSwitch(entry, key, name) for key, name in (
+        ("preheat_grid", "PreCond aus dem Netz erlauben"),
         ("battery_use", "MAN Batterie nutzen"),
         ("sun_mode_switch", "Sonnenaufgang AUTO Sonnenuntergang MAN"),
     ))
