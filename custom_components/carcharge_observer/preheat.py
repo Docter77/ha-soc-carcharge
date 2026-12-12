@@ -73,6 +73,14 @@ class Preheat:
                 pass
         self.qualified_seen={p['id'] for p in qualified}
         self.observed_once = True
+        if not rt.prefs.get("preheat_grid", False):
+            # No retroactive start when enabling while the climate signal is high.
+            if self.active or any(v is True and k not in self.blocked for k, v in status.items()):
+                if self.active and self.created:
+                    rt.gate.stop()
+                self.stop()
+                await rt.save()
+            return False
         if self.active:
             # Missing cloud reports do not revoke a confirmed preheat session.
             # A confirmed OFF or the existing 30-minute bound ends the override.
@@ -90,6 +98,7 @@ class Preheat:
         profile = qualified[0]
         # A loaded ON is not a new request to start a stopped wallbox after boot.
         # It can continue preheat on an already-confirmed running SCC session.
+        previously_armed = rt.gate.owned and rt.gate.armed
         running = rt.gate.owned and rt.gate.armed and s.charger.allowed is True
         if profile["id"] not in rising and not running:
             return False
@@ -113,7 +122,7 @@ class Preheat:
                 return False  # Never undo an explicit Stop still awaiting ACK.
         except ValueError:
             return False
-        self.created = not s.charger.allowed
+        self.created = not s.charger.allowed and not previously_armed
         self.active = True
         self.vehicle = profile["id"]
         self.since = s.now
