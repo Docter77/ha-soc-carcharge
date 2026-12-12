@@ -49,6 +49,8 @@ In den Integrationsoptionen unter „PV-Quellen mit Nachtabschaltung“ nur die 
 Den Klimastatus im Fahrzeugprofil und eine eindeutige Ansteckerkennung für diesen Standort einrichten. Der Haken in der Bedienung ist ab Werk aus. Er erlaubt bei einem neuen Klimastart Netzbezug mit Mindeststrom, auch oberhalb des Autoziels. Die Energiequelle hängt von PV und Speicher ab. Der Haken allein startet keine Klimaanlage. Mit bestätigtem Entladelimit und frischem Speicher-SOC darf die Netzfreigabe für die Klima auch unter der Hausreserve erfolgen. Das reduzierte Entladelimit kann einen kleinen Batterieanteil zulassen. Bei bereits laufender Klima nach einem Neustart kann die fahrzeuggebundene Taste „PreCond Netzfreigabe“ verwendet werden. Nach spätestens 30 Minuten endet die Sonderfreigabe. Stop sperrt den laufenden Klimazyklus.
 
 
+Bei MAN mit eingerichtetem Entladelimit begrenzt die Hausreserve die Batterieentladung. Netzladen ist auch unter der Reserve nach Bestätigung der Begrenzung möglich. AUTO und das Fahrzeugziel bleiben wirksam. Ohne steuerbare Entladegrenze gilt die bisherige Reserve.
+
 ### PreCond starten
 Unter MAN/AUTO sendet die Taste einmalig den Startbefehl an das eindeutig an dieser Wallbox angeschlossene Fahrzeug. Die Rückmeldung kommt vom Auto. Der separate Netz-Haken erlaubt bei einem neuen Klimasignal die Mindeststromfreigabe. Ohne Haken kann die Klima die Fahrzeugbatterie nutzen. Der Ladestopp beendet keine Fahrzeugklima.
 
