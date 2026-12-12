@@ -1,6 +1,6 @@
 # Release readiness
 
-Beta 0.0.8b6 is an experimental pre-release with default live observation, saved preferences, optional native outputs, site-qualified vehicle selection and robust storage readback. A supervised installation has reached real three-phase charging. This is partial hardware evidence; a complete independent charging/phase acceptance cycle and HACS update acceptance remain open.
+Beta 0.0.8b7 is an experimental pre-release with default live observation, saved preferences, optional native outputs, site-qualified vehicle selection and robust storage readback. A supervised installation has reached real three-phase charging. This is partial hardware evidence; a complete independent charging/phase acceptance cycle and HACS update acceptance remain open.
 
 ## Before public preview
 

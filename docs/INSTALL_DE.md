@@ -1,9 +1,9 @@
 # SCC BETA installieren
 
-**Version 0.0.8b6 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
+**Version 0.0.8b7 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
 
 1. In HACS die benutzerdefinierten Repositorys öffnen. `https://github.com/Docter77/ha-soc-carcharge` hinzufügen, Kategorie **Integration**.
-2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b6** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
+2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b7** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
 3. Unter Einstellungen → Geräte & Dienste die Integration **SCC – SOC CarCharge** hinzufügen.
 4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
 5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
@@ -12,7 +12,7 @@
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
 
-`/carcharge_observer_static/carcharge-debug-card-v25.js`
+`/carcharge_observer_static/carcharge-debug-card-v26.js`
 
 Dann eine manuelle Karte hinzufügen:
 
@@ -20,7 +20,7 @@ Dann eine manuelle Karte hinzufügen:
 type: custom:smart-car-charge-dashboard
 ```
 
-Optional kannst du in der Karte `pv_display_entity: sensor.pv_total` mit deinem Summensensor in W oder kW setzen. Er dient nur der Anzeige. Ersetze die bisherige Ressource durch v25 und lade die Seite neu.
+Optional kannst du in der Karte `pv_display_entity: sensor.pv_total` mit deinem Summensensor in W oder kW setzen. Er dient nur der Anzeige. Ersetze die bisherige Ressource durch v26 und lade die Seite neu.
 
 Die Reiter enthalten Bedienung, getrenntes Ladelabor, Diagnose, Einrichtung und Informationen. Im Beobachtungsmodus zeigt die Bedienung echte Messwerte und speichert Vorgaben, sendet aber keine Wallboxbefehle. Das Ladelabor ist standardmäßig ausgeblendet und nur mit `show_laboratory: true` sichtbar. Erst bei ausdrücklich aktivierter Steuerung bedient sie die SCC-Entitäten. Die Einrichtung erfolgt über die nativen HA-Optionen.
 
@@ -46,4 +46,10 @@ In den Integrationsoptionen unter „PV-Quellen mit Nachtabschaltung“ nur die 
 
 ### PreCond aus dem Netz erlauben
 
-Den Klimastatus im Fahrzeugprofil und eine eindeutige Ansteckerkennung für diesen Standort einrichten. Der Haken in der Bedienung ist ab Werk aus. Er erlaubt bei einem neuen Klimastart Netzbezug mit Mindeststrom, auch oberhalb des Autoziels. Die Energiequelle hängt von PV und Speicher ab. SCC startet keine Klimaanlage. Nach spätestens 30 Minuten endet die Sonderfreigabe. Stop sperrt den laufenden Klimazyklus.
+Den Klimastatus im Fahrzeugprofil und eine eindeutige Ansteckerkennung für diesen Standort einrichten. Der Haken in der Bedienung ist ab Werk aus. Er erlaubt bei einem neuen Klimastart Netzbezug mit Mindeststrom, auch oberhalb des Autoziels. Die Energiequelle hängt von PV und Speicher ab. Der Haken allein startet keine Klimaanlage. Mit bestätigtem Entladelimit und frischem Speicher-SOC darf die Netzfreigabe für die Klima auch unter der Hausreserve erfolgen. Das reduzierte Entladelimit kann einen kleinen Batterieanteil zulassen. Bei bereits laufender Klima nach einem Neustart kann die fahrzeuggebundene Taste „PreCond Netzfreigabe“ verwendet werden. Nach spätestens 30 Minuten endet die Sonderfreigabe. Stop sperrt den laufenden Klimazyklus.
+
+
+### PreCond starten
+Unter MAN/AUTO sendet die Taste einmalig den Startbefehl an das eindeutig an dieser Wallbox angeschlossene Fahrzeug. Die Rückmeldung kommt vom Auto. Der separate Netz-Haken erlaubt bei einem neuen Klimasignal die Mindeststromfreigabe. Ohne Haken kann die Klima die Fahrzeugbatterie nutzen. Der Ladestopp beendet keine Fahrzeugklima.
+
+Pro Fahrzeug sind ein eindeutiges standortbezogenes Stecksignal und eine aktuelle Aus/Ein-Klimameldung erforderlich. Bei MBAPI2020 nutzt SCC die Starttaste desselben Geräts mit passender Fahrzeugkennung. Sonst die HA-Starttaste desselben Geräts im Profil auswählen. Der Beobachter bleibt ohne Startfunktion. Dashboard nach Ressourcenwechsel neu laden.
