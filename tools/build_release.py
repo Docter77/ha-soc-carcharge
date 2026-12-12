@@ -54,6 +54,9 @@ ASSETS = (
     'carcharge-live-model-v6.mjs',
     'carcharge-debug-card-v26.js',
     'carcharge-live-ui-v13.mjs',
+    'carcharge-debug-card-v27.js',
+    'carcharge-live-ui-v14.mjs',
+    'carcharge-pvflow-view-v5.mjs',
     'carcharge-live-model-v7.mjs',
 )
 
