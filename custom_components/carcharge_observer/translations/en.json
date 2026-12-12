@@ -70,6 +70,7 @@
           "pv_peak_w": "PV array size (Wp)",
           "configure_vehicles": "Manage vehicles after this step",
           "pv_entities": "PV generation sources (one or more, W/kW)",
+          "pv_night_zero_entities": "PV sources that shut down at night (optional)",
           "grid_mode": "Grid meter topology",
           "grid_import_entity": "Separate grid import power (W/kW)",
           "grid_export_entity": "Separate grid export power (W/kW)",
@@ -87,6 +88,7 @@
           "battery_target_entity": "Target used by both threshold curves; when configured but missing hold last budget, never silently use the fixed target.",
           "feedback_entity": "Entity mode: actual EV power. Reads existing states only. Sources must provide actual report timestamps.",
           "pv_entities": "Sum independent generators only. Do not select a total together with its components. W/kW are converted automatically; every source must be fresh.",
+          "pv_night_zero_entities": "Only selected PV sources reporting unavailable count as 0 W while the sun is below the horizon. Actual readings take priority. Normal checks apply during daylight.",
           "house_entity": "Display only. SCC derives surplus from grid, charger and battery; house consumption is not subtracted again.",
           "grid_mode": "Signed: select whole-home grid power. Separate: select import and export; the signed source is ignored."
         }
@@ -223,6 +225,7 @@
           "pv_peak_w": "PV array size (Wp)",
           "configure_vehicles": "Manage vehicles after this step",
           "pv_entities": "PV generation sources (one or more, W/kW)",
+          "pv_night_zero_entities": "PV sources that shut down at night (optional)",
           "grid_mode": "Grid meter topology",
           "grid_import_entity": "Separate grid import power (W/kW)",
           "grid_export_entity": "Separate grid export power (W/kW)",
@@ -240,6 +243,7 @@
           "battery_target_entity": "Target used by both threshold curves; when configured but missing hold last budget, never silently use the fixed target.",
           "feedback_entity": "Entity mode: actual EV power. Reads existing states only. Sources must provide actual report timestamps.",
           "pv_entities": "Sum independent generators only. Do not select a total together with its components. W/kW are converted automatically; every source must be fresh.",
+          "pv_night_zero_entities": "Only selected PV sources reporting unavailable count as 0 W while the sun is below the horizon. Actual readings take priority. Normal checks apply during daylight.",
           "house_entity": "Display only. SCC derives surplus from grid, charger and battery; house consumption is not subtracted again.",
           "grid_mode": "Signed: select whole-home grid power. Separate: select import and export; the signed source is ignored."
         }

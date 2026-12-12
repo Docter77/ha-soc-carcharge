@@ -70,6 +70,7 @@
           "pv_peak_w": "PV-Anlagengröße (Wp)",
           "configure_vehicles": "Fahrzeuge im nächsten Schritt verwalten",
           "pv_entities": "PV-Erzeugungsquellen (eine oder mehrere, W/kW)",
+          "pv_night_zero_entities": "PV-Quellen mit Nachtabschaltung (optional)",
           "grid_mode": "Netzmessung: ein Zähler oder getrennte Quellen",
           "grid_import_entity": "Getrennte Netzbezugsleistung (W/kW)",
           "grid_export_entity": "Getrennte Netzeinspeiseleistung (W/kW)",
@@ -87,6 +88,7 @@
           "battery_target_entity": "Ziel für beide Kennlinien. Bei konfigurierter, fehlender Quelle letztes Budget halten; kein stiller Ersatz durch das feste Ziel.",
           "feedback_entity": "Einzelentitäten: reale Ladeleistung. Keine Befehle; nur vorhandene Werte. Quellen müssen echte Empfangszeiten liefern.",
           "pv_entities": "Nur unabhängige Generatoren addieren. Einen Summensensor nicht zusätzlich zu seinen Einzelquellen wählen. W/kW werden automatisch umgerechnet; alle Quellen müssen aktuell sein.",
+          "pv_night_zero_entities": "Nur ausgewählte PV-Quellen mit Status unavailable zählen bei Sonne unter dem Horizont als 0 W. Messwerte haben Vorrang. Tagsüber gilt die normale Datenprüfung.",
           "house_entity": "Dient der Anzeige. SCC berechnet den Überschuss aus Netz, Wallbox und Batterie; der Verbrauch wird nicht nochmals abgezogen.",
           "grid_mode": "Ein Zähler: Netzleistung mit Vorzeichen wählen. Getrennt: Bezugs- und Einspeiseleistung zuordnen; der signierte Einzelzähler wird dann ignoriert."
         }
@@ -223,6 +225,7 @@
           "pv_peak_w": "PV-Anlagengröße (Wp)",
           "configure_vehicles": "Fahrzeuge im nächsten Schritt verwalten",
           "pv_entities": "PV-Erzeugungsquellen (eine oder mehrere, W/kW)",
+          "pv_night_zero_entities": "PV-Quellen mit Nachtabschaltung (optional)",
           "grid_mode": "Netzmessung: ein Zähler oder getrennte Quellen",
           "grid_import_entity": "Getrennte Netzbezugsleistung (W/kW)",
           "grid_export_entity": "Getrennte Netzeinspeiseleistung (W/kW)",
@@ -240,6 +243,7 @@
           "battery_target_entity": "Ziel für beide Kennlinien. Bei konfigurierter, fehlender Quelle letztes Budget halten; kein stiller Ersatz durch das feste Ziel.",
           "feedback_entity": "Einzelentitäten: reale Ladeleistung. Keine Befehle; nur vorhandene Werte. Quellen müssen echte Empfangszeiten liefern.",
           "pv_entities": "Nur unabhängige Generatoren addieren. Einen Summensensor nicht zusätzlich zu seinen Einzelquellen wählen. W/kW werden automatisch umgerechnet; alle Quellen müssen aktuell sein.",
+          "pv_night_zero_entities": "Nur ausgewählte PV-Quellen mit Status unavailable zählen bei Sonne unter dem Horizont als 0 W. Messwerte haben Vorrang. Tagsüber gilt die normale Datenprüfung.",
           "house_entity": "Dient der Anzeige. SCC berechnet den Überschuss aus Netz, Wallbox und Batterie; der Verbrauch wird nicht nochmals abgezogen.",
           "grid_mode": "Ein Zähler: Netzleistung mit Vorzeichen wählen. Getrennt: Bezugs- und Einspeiseleistung zuordnen; der signierte Einzelzähler wird dann ignoriert."
         }

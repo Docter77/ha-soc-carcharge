@@ -5,7 +5,7 @@ from .core.policy import Config
 from .outputs import validate_outputs
 
 DOMAIN = "carcharge_observer"
-VERSION = "0.0.8b4"
+VERSION = "0.0.8b5"
 REQUIRED = ("feedback_entity", "cable_entity", "hardware_entity")
 GENERIC = (
     "connected_entity",
@@ -18,12 +18,12 @@ GENERIC = (
 BOOLEAN_SOURCES = ("connected_entity", "allowed_entity", "fault_entity", "external_controller_entity")
 
 
-def vehicle_metadata_only(old, new):
-    """Allow optional preheat/takeover metadata without replacing live sources."""
+def live_options_only(old, new):
+    """Only opt-in flags on existing PV sources and optional vehicle metadata may change live."""
     def base(settings):
         profiles=[{k:v for k,v in p.items() if k not in ('preheat_entity','preheat_value','auto_takeover')}
                   for p in settings['vehicle_profiles']]
-        return settings | {'vehicle_profiles':profiles}
+        return settings | {'vehicle_profiles':profiles, 'pv_night_zero_entities':[]}
     return base(old)==base(new)
 FEEDBACK_MODES = ("goe", "entities")
 OPTIONAL = (
@@ -91,7 +91,8 @@ def validate(raw):
     d = DEFAULTS | raw
     pv_entities = raw.get("pv_entities", [])
     grid_entities = raw.get("grid_entities", [])
-    for entities in (pv_entities, grid_entities):
+    night_zero = raw.get("pv_night_zero_entities", [])
+    for entities in (pv_entities, grid_entities, night_zero):
         if not isinstance(entities, list) or len(entities) > 32 or any(not isinstance(x, str) or not re.fullmatch(r"(?:sensor|number)\.[a-z0-9_]+", x) for x in entities) or len(set(entities)) != len(entities):
             raise ValueError("invalid_pv_sources")
     if not isinstance(pv_entities, list) or len(pv_entities) > 32 or len(set(pv_entities)) != len(pv_entities):
@@ -116,6 +117,8 @@ def validate(raw):
         if value.startswith(("sensor.carcharge_observer_", "number.carcharge_observer_")):
             raise ValueError("self_reference")
         d[key] = value
+    if not set(night_zero).issubset(pv_entities or [d["pv_entity"]]):
+        raise ValueError("invalid_pv_sources")
     if d["feedback_mode"] not in FEEDBACK_MODES:
         raise ValueError("invalid_settings")
     if d["grid_mode"] == "signed" and not (d["grid_entity"] or grid_entities):
@@ -169,7 +172,7 @@ def validate(raw):
     )
     config(d)  # all policy bounds, including finite values
     # Keep only recognized fields: no opaque credentials or hidden settings.
-    return {k: d[k] for k in (*REQUIRED, *OPTIONAL, *DEFAULTS)} | {"pv_entities": pv_entities, "grid_entities": grid_entities} | validate_outputs(raw)
+    return {k: d[k] for k in (*REQUIRED, *OPTIONAL, *DEFAULTS)} | {"pv_entities": pv_entities, "grid_entities": grid_entities, "pv_night_zero_entities": night_zero} | validate_outputs(raw)
 
 
 def config(d):
@@ -216,7 +219,7 @@ def config(d):
 
 
 def source_ids(d):
-    # PV production is informational; it does not schedule policy evaluations.
+    # Reevaluate opt-in sleeping PV sources at sunrise and sunset.
     return tuple(
         dict.fromkeys(
             entity_id
@@ -230,7 +233,7 @@ def source_ids(d):
             and (k != "grid_entity" or (d["grid_mode"] == "signed" and not d["grid_entities"]))
             and (k not in ("grid_import_entity", "grid_export_entity") or d["grid_mode"] == "separate")
             and (k != "pv_entity" or not d["pv_entities"])
-            ] + (d["pv_entities"] if d["soc_current_enabled"] else []) + (d["grid_entities"] if d["grid_mode"] == "signed" else [])
+            ] + (["sun.sun"] if d.get("pv_night_zero_entities") else []) + (d["pv_entities"] if d["soc_current_enabled"] else []) + (d["grid_entities"] if d["grid_mode"] == "signed" else [])
             )
         )
     )

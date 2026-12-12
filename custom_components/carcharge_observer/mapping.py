@@ -11,6 +11,23 @@ def aggregate_power(states, entities, *, invert=False, max_skew=10):
     return Reading(sum(x.value for x in readings), min(x.observed_at for x in readings))
 
 
+def pv_power(states, settings, cfg, now):
+    """Only explicitly selected generators can sleep at night. Keep real sample times."""
+    entities = settings["pv_entities"] or [settings["pv_entity"]]
+    selected = settings.get("pv_night_zero_entities", [])
+    sun = states.get("sun.sun") if selected else None
+    if sun and sun.state == "below_horizon" and not sun.attributes.get("restored"):
+        entities = [
+            entity for entity in entities
+            if entity not in selected or getattr(states.get(entity), "state", None) != "unavailable"
+        ]
+        if not entities:
+            return Reading(0, now)
+    return aggregate_power(
+        states, entities, invert=not settings["pv_generation_positive"], max_skew=cfg.power_max_skew_s
+    )
+
+
 def grid_power(states, settings, cfg):
     if settings["grid_mode"] == "signed":
         if settings["grid_entities"]:
@@ -165,7 +182,7 @@ def build_snapshot(states, settings, cfg, now):
     limit_configured = cfg.soc_current_enabled and bool(settings["discharge_limit_entity"])
     if cfg.soc_current_enabled:
         try:
-            pv_reading = aggregate_power(states, settings["pv_entities"] or [settings["pv_entity"]], invert=not settings["pv_generation_positive"], max_skew=cfg.power_max_skew_s)
+            pv_reading = pv_power(states, settings, cfg, now)
             if limit_configured:
                 discharge_limit = power(states, settings["discharge_limit_entity"], False)
         except (InvalidData, ValueError, TypeError, OverflowError) as exc:

@@ -6,7 +6,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.helpers import config_validation as cv
 from .runtime import Runtime
-from .settings import DOMAIN, VERSION, validate, vehicle_metadata_only
+from .settings import DOMAIN, VERSION, validate, live_options_only
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -55,8 +55,8 @@ async def _reload(hass, entry):
     updated=validate(dict(entry.data)|dict(entry.options))
     if runtime.settings['control_enabled'] and updated==runtime.settings:
         return
-    if runtime.settings['control_enabled'] and vehicle_metadata_only(runtime.settings,updated):
-        await runtime.update_vehicle_metadata(updated)
+    if runtime.settings['control_enabled'] and live_options_only(runtime.settings,updated):
+        await runtime.update_live_options(updated)
         return
     await hass.config_entries.async_reload(entry.entry_id)
 

@@ -1,6 +1,6 @@
 # SCC — SOC CarCharge
 
-**BETA 0.0.8b4 · experimental · physical charger acceptance still pending.**
+**BETA 0.0.8b5 · experimental · physical charger acceptance still pending.**
 
 ## Live use and saved settings
 
@@ -10,13 +10,17 @@ SCC stores the wallbox profile (11/22 kW), selected vehicle, MAN/AUTO, phases, c
 
 The laboratory is optional and hidden from the normal integration dashboard. To show it deliberately, use `show_laboratory: true` in the dashboard card. The public online simulator remains independent.
 
-### Dashboard v23
+### Dashboard v24
 
 In manual mode the PV status reads **MAN**. In AUTO it shows the PV command (ON, HOLD or OFF). Missing measurements remain visible in Diagnostics and Fast/Slow continue to update in either mode.
 
-Use the module `/carcharge_observer_static/carcharge-debug-card-v23.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
+Use the module `/carcharge_observer_static/carcharge-debug-card-v24.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
 
 The dashboard uses SCC Fast/Slow whenever available. For older backends that omit both when PV is incomplete, it filters the live grid, charger and storage readings independently, including while idle. The first sample seeds both filters. A negative value represents a deficit. Browser calculations have no effect on charging.
+
+### Inverters that switch off at night
+
+Select only those generators under **PV sources that shut down at night** in the integration options. The list is empty by default. When Home Assistant reports `sun.sun` below the horizon, SCC counts an explicitly selected `unavailable` generator as 0 W in the PV budget and dashboard. Diagnostics labels it as night shutdown. Daytime outages, unknown states, a missing sun signal or an offline grid or battery meter never use this exception. Real readings always take priority.
 
 ## Map the readings in setup
 
@@ -33,7 +37,7 @@ Use the native HA **Configure** dialog to assign existing entity readings; no in
 
 SCC calculates surplus itself from whole-home grid export, actual charger power and battery discharge. The physical PV budget requires complete, aligned PV inputs. Fast and Slow use grid, EV and battery readings independently. Values that stay unchanged do not by themselves prove an outage. Check the original measurement time, especially for cloud vehicle data. A generic vehicle plugged-in signal may refer to another charging location; explicitly choose the car when its association with this wallbox is uncertain. Vehicle selection is locked during an owned charging session.
 
-[Online simulator](https://docter77.github.io/ha-soc-carcharge/) · [Beta download](https://github.com/Docter77/ha-soc-carcharge/releases/tag/v0.0.8b4) · [Deutsche Installation](docs/INSTALL_DE.md) · [Report an issue](https://github.com/Docter77/ha-soc-carcharge/issues)
+[Online simulator](https://docter77.github.io/ha-soc-carcharge/) · [Beta download](https://github.com/Docter77/ha-soc-carcharge/releases/tag/v0.0.8b5) · [Deutsche Installation](docs/INSTALL_DE.md) · [Report an issue](https://github.com/Docter77/ha-soc-carcharge/issues)
 
 Try the browser-only laboratory without installing HA: adjust PV power, house consumption, house-battery SOC and vehicle SOC under **Umgebung und Störungen**, then advance virtual time. The house-battery SOC is a test input in this laboratory; it is not a physical storage forecast. No connection to a charger or HA is possible from the public simulator.
 

@@ -36,3 +36,39 @@ class PowerSourcesTests(unittest.TestCase):
         for extra in ({"pv_entities": ["sensor.pv", "sensor.pv"]}, {"grid_mode": "separate", "grid_import_entity": "sensor.import"}):
             with self.assertRaises(ValueError):
                 settings.validate(options | extra)
+
+    def test_night_zero_only_for_selected_unavailable_sources(self):
+        options, states = fixture()
+        data = settings.validate(options | {
+            "pv_entities": ["sensor.west", "sensor.east"],
+            "pv_night_zero_entities": ["sensor.east"],
+        })
+        cfg = settings.config(data)
+        self.assertIn("sun.sun", settings.source_ids(data))
+        states.update({"sensor.west": row(10, "W", 990), "sensor.east": row("unavailable", "W", 10, restored=True)})
+        def measured():
+            return mapping.pv_power(states, data, cfg, 1000)
+        for sun in [None, row("above_horizon"), row("below_horizon", restored=True), row("unknown")]:
+            states["sun.sun"] = sun
+            with self.assertRaises(ValueError):
+                measured()
+        states["sun.sun"] = row("below_horizon")
+        self.assertEqual(measured().value, 10)
+        self.assertEqual(measured().observed_at, 990)
+        states["sensor.east"] = row(0.1, "kW")
+        self.assertEqual(measured().value, 110)
+        for state in ("unknown", "bad"):
+            states["sensor.east"] = row(state, "W")
+            with self.assertRaises(ValueError):
+                measured()
+        states.pop("sensor.east")
+        with self.assertRaises(ValueError):
+            measured()
+        states["sensor.east"] = states["sensor.west"] = row("unavailable", "W")
+        with self.assertRaises(ValueError):
+            measured()
+        data["pv_night_zero_entities"] = list(data["pv_entities"])
+        self.assertEqual(measured().value, 0)
+        self.assertEqual(measured().observed_at, 1000)
+        with self.assertRaises(ValueError):
+            settings.validate(data | {"pv_night_zero_entities": ["sensor.grid"]})

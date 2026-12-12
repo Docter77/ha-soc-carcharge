@@ -22,7 +22,7 @@ from .settings import (
     DERIVED,
     TARGET_MODES,
     validate,
-    vehicle_metadata_only,
+    live_options_only,
     BOOLEAN_SOURCES,
     FEEDBACK_MODES,
 )
@@ -57,6 +57,7 @@ def schema(defaults):
         )
 
     fields[vol.Optional("pv_entities", description={"suggested_value": defaults.get("pv_entities") or ([defaults["pv_entity"]] if defaults.get("pv_entity") else [])})] = selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor", "number"], multiple=True))
+    fields[vol.Optional("pv_night_zero_entities", description={"suggested_value": defaults.get("pv_night_zero_entities", [])})] = selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor", "number"], multiple=True))
     fields[vol.Optional("grid_entities", description={"suggested_value": defaults.get("grid_entities", [])})] = selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor", "number"], multiple=True))
     for key, default in DEFAULTS.items():
         if key in DERIVED:
@@ -173,7 +174,7 @@ class VehicleSetup:
 
         runtime = getattr(getattr(self, "config_entry", None), "runtime_data", None)
 
-        if runtime and getattr(runtime, "gate", None) and runtime.gate.owned and not vehicle_metadata_only(runtime.settings,self.pending):
+        if runtime and getattr(runtime, "gate", None) and runtime.gate.owned and not live_options_only(runtime.settings,self.pending):
             return self.async_abort(reason="stop_before_setup")
 
         return self.async_create_entry(
@@ -372,7 +373,7 @@ class ObserverOptions(VehicleSetup, config_entries.OptionsFlow):
                 runtime = getattr(self.config_entry, "runtime_data", None)
 
                 data = validate({"vehicle_profiles": defaults.get("vehicle_profiles", [])} | user_input)
-                if runtime and getattr(runtime,"gate",None) and runtime.gate.owned and not vehicle_metadata_only(runtime.settings,data):
+                if runtime and getattr(runtime,"gate",None) and runtime.gate.owned and not live_options_only(runtime.settings,data):
                     raise ValueError("stop_before_setup")
 
                 check_sources(self.hass, data)

@@ -1,3 +1,7 @@
+# 0.0.8b5 — PV night shutdown
+
+- Select individual PV generators that turn off at night. Count only their unavailable readings as zero under a confirmed below-horizon sun. Real readings, daylight checks and other meters remain unchanged.
+
 # 0.0.8b4 — manual charging status
 
 - Show MAN in both dashboard views while manual mode is selected, including during incomplete PV readings. Keep Fast/Slow visible and preserve the original diagnostic state.

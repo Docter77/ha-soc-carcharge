@@ -117,9 +117,9 @@ class ActiveRuntime(DataUpdateCoordinator):
                 await self.sun_mode("MAN")
             self.sun_unsubscribers = [async_track_sunrise(self.hass, sunrise), async_track_sunset(self.hass, sunset)]
 
-    async def update_vehicle_metadata(self, settings):
+    async def update_live_options(self, settings):
         # Called only after validating that outputs, SOC and identity sources,
-        # limits and all other controller settings are unchanged.
+        # limits and all settings except PV night flags and vehicle metadata are unchanged.
         async with self.lock:
             self.settings=settings
             sources=set(source_ids(settings))
