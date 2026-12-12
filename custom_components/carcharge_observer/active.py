@@ -261,6 +261,11 @@ class ActiveRuntime(DataUpdateCoordinator):
                 else:
                     self.gate.start(s, self.policy)
                     self.memory = Memory()
+                # An explicit Start for the confirmed local vehicle can also
+                # request supply if climate was already on when HA booted.
+                if (self.prefs.get("preheat_grid") and not self.preheat.active
+                        and self.vehicle_lock and self.vehicle_lock.profile_id):
+                    await self.preheat.update(s, requested=self.vehicle_lock.profile_id)
                 self.fault = None
             elif name == "stop":
                 self.recovery_journal = None
@@ -455,7 +460,17 @@ class ActiveRuntime(DataUpdateCoordinator):
         control_snapshot = replace(s, mode=Mode.MANUAL_DIRECT, manual_current_a=self.policy.min_current_a,
                                    user_current_limit_a=self.policy.min_current_a,
                                    vehicle_soc_configured=False, vehicle_soc=None) if self.preheat.active else s
-        d, self.memory = evaluate(self.policy, control_snapshot, self.memory)
+        # The house reserve limits storage discharge during MAN / grid HVAC.
+        # The actuator below holds all starts and increases until cap feedback.
+        # Keep the original policy, AUTO reserve and vehicle target untouched.
+        policy = self.policy
+        grid_session = (self.gate.owned and self.gate.armed and (
+            self.prefs["mode"] == "MAN" or self.preheat.active and self.prefs.get("preheat_grid")
+        ))
+        if (grid_session and self.settings.get("battery_current_output") and not self.battery_limit.error
+                and s.battery_soc and s.battery_soc.valid(s.now, policy.power_max_age_s, 0, 100)):
+            policy = replace(policy, reserve_pct=None)
+        d, self.memory = evaluate(policy, control_snapshot, self.memory)
         allow = self.gate.armed and d.action in (Action.START, Action.SET_CURRENT, Action.NOOP)
         if d.action in (Action.NOOP, Action.WAIT):
             allow = s.charger.allowed is True

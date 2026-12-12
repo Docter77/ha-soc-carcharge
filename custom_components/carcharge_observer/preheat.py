@@ -37,7 +37,7 @@ class Preheat:
         self.active = False
         self.created = False
 
-    async def update(self, s):
+    async def update(self, s, *, requested=None):
         rt = self.rt
         status = {}
         qualified = []
@@ -100,7 +100,9 @@ class Preheat:
         # It can continue preheat on an already-confirmed running SCC session.
         previously_armed = rt.gate.owned and rt.gate.armed
         running = rt.gate.owned and rt.gate.armed and s.charger.allowed is True
-        if profile["id"] not in rising and not running:
+        if requested is not None and requested != profile["id"]:
+            return False
+        if profile["id"] not in rising and not running and requested is None:
             return False
         guard = rt.settings["external_controller_entity"]
         if guard and (not rt.hass.states.get(guard) or rt.hass.states.get(guard).state != "off"):

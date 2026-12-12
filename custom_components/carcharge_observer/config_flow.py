@@ -247,6 +247,7 @@ class VehicleSetup:
                 "identity_entity": user_input.get("identity_entity", ""),
                 "identity_value": user_input.get("identity_value", "on"),
                 "identity_is_wallbox_specific": user_input.get("identity_is_wallbox_specific", False),
+                **({"preheat_button": user_input["preheat_button"]} if user_input.get("preheat_button") else {}),
                 "preheat_entity": user_input.get("preheat_entity", ""),
                 "preheat_value": user_input.get("preheat_value", "on"),
                 "auto_takeover": user_input.get("auto_takeover", False),
@@ -276,6 +277,7 @@ class VehicleSetup:
         for key, domains in (
             ("soc_entity", ["sensor", "number"]),
             ("identity_entity", ["sensor", "binary_sensor", "switch", "input_boolean"]),
+            ("preheat_button", ["button"]),
             ("preheat_entity", ["sensor", "binary_sensor", "switch", "input_boolean"]),
         ):
             fields[vol.Optional(key, description={"suggested_value": current.get(key, "")})] = selector.EntitySelector(

@@ -5,7 +5,7 @@ from .core.policy import Config
 from .outputs import validate_outputs
 
 DOMAIN = "carcharge_observer"
-VERSION = "0.0.8b6"
+VERSION = "0.0.8b7"
 REQUIRED = ("feedback_entity", "cable_entity", "hardware_entity")
 GENERIC = (
     "connected_entity",
@@ -24,7 +24,8 @@ def live_options_only(old, new):
         profiles=[{k:v for k,v in p.items() if k not in ('preheat_entity','preheat_value','auto_takeover')}
                   for p in settings['vehicle_profiles']]
         return settings | {'vehicle_profiles':profiles, 'pv_night_zero_entities':[]}
-    return base(old)==base(new)
+    return (base(old)==base(new) and all(bool(a.get('preheat_entity')) == bool(b.get('preheat_entity'))
+            for a,b in zip(old['vehicle_profiles'],new['vehicle_profiles'])))
 FEEDBACK_MODES = ("goe", "entities")
 OPTIONAL = (
     "grid_entity", "grid_import_entity", "grid_export_entity", "house_entity", "external_controller_entity",

@@ -21,7 +21,9 @@ class BatteryLimit:
         if manual and soc is None:
             # Missing RCT SOC is telemetry loss, not a confirmed reserve breach.
             return False
-        wanted = manual and (not rt.prefs["battery_use"] or soc <= rt.prefs["battery_soc_limit"] + (2 if self.lease else 0))
+        climate = manual and bool(getattr(getattr(rt, "preheat", None), "active", False) and rt.prefs.get("preheat_grid"))
+        floor = max(rt.prefs["battery_soc_limit"], rt.settings.get("battery_min_soc_pct", 0))
+        wanted = manual and (climate or not rt.prefs["battery_use"] or soc <= floor + (2 if self.lease else 0))
         # A readable output is only needed to impose, confirm or restore a cap.
         # Brief output outages above the chosen SOC floor must not end charging.
         if not wanted and not self.lease:
@@ -30,7 +32,7 @@ class BatteryLimit:
         row = rt.hass.states.get(entity)
         try:
             value = float(row.state)
-            if not math.isfinite(value) or row.attributes.get("unit_of_measurement") != "A":
+            if getattr(row, "attributes", {}).get("restored") or not math.isfinite(value) or row.attributes.get("unit_of_measurement") != "A":
                 raise ValueError()
         except (ValueError, TypeError, AttributeError):
             self.unavailable_since = snapshot.now if self.unavailable_since is None else self.unavailable_since
@@ -58,7 +60,7 @@ class BatteryLimit:
             self.error = "battery_limit_changed_externally"
             await rt.save()
             return False
-        release = self.lease and (not rt.gate.owned or rt.prefs["mode"] != "MAN" or (manual and not wanted))
+        release = self.lease and (not rt.gate.owned or (rt.prefs["mode"] != "MAN" and not climate) or (manual and not wanted))
         if wanted and not self.lease and abs(value-cap) >= .051:
             self.lease = {"entity": entity, "previous": value, "requested": cap, "pending": "cap", "sent_at": snapshot.now}
         elif release:
