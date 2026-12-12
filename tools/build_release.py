@@ -52,6 +52,9 @@ ASSETS = (
     'carcharge-debug-card-v25.js',
     'carcharge-live-ui-v12.mjs',
     'carcharge-live-model-v6.mjs',
+    'carcharge-debug-card-v26.js',
+    'carcharge-live-ui-v13.mjs',
+    'carcharge-live-model-v7.mjs',
 )
 
 DOCS = ("INSTALL.md", "INSTALL_DE.md", "INPUTS.md", "BEHAVIOR.md", "RELEASE.md", "SETUP_TARGET.md", "PVFLOW_ARTWORK.md", "ARTWORK.md", "VEHICLE_IDENTITY.md")
