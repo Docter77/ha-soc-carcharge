@@ -109,6 +109,7 @@
           "identity_entity": "Plugged-in reading / vehicle identity (optional)",
           "identity_value": "Reading value meaning plugged in",
           "identity_is_wallbox_specific": "This plugged-in signal uniquely identifies this wallbox",
+          "preheat_button": "Start climate button on the same device (optional)",
           "preheat_entity": "Preconditioning active reading (optional)",
           "preheat_value": "Active preconditioning value",
           "auto_takeover": "Automatically adopt running charge with site-qualified identity"
@@ -264,6 +265,7 @@
           "identity_entity": "Plugged-in reading / vehicle identity (optional)",
           "identity_value": "Reading value meaning plugged in",
           "identity_is_wallbox_specific": "This plugged-in signal uniquely identifies this wallbox",
+          "preheat_button": "Start climate button on the same device (optional)",
           "preheat_entity": "Preconditioning active reading (optional)",
           "preheat_value": "Active preconditioning value",
           "auto_takeover": "Automatically adopt running charge with site-qualified identity"

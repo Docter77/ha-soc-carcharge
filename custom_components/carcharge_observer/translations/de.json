@@ -109,6 +109,7 @@
           "identity_entity": "Angesteckt-Reading / Fahrzeugzuordnung (optional)",
           "identity_value": "Reading-Wert für angesteckt",
           "identity_is_wallbox_specific": "Dieses Angesteckt-Signal ist eindeutig dieser Wallbox zugeordnet",
+          "preheat_button": "PreCond-Starttaste am selben Gerät (optional)",
           "preheat_entity": "Vorklimatisierung aktiv · Reading (optional)",
           "preheat_value": "Wert bei aktiver Vorklimatisierung",
           "auto_takeover": "Laufende Ladung bei eindeutiger Standort-Zuordnung automatisch übernehmen"
@@ -264,6 +265,7 @@
           "identity_entity": "Angesteckt-Reading / Fahrzeugzuordnung (optional)",
           "identity_value": "Reading-Wert für angesteckt",
           "identity_is_wallbox_specific": "Dieses Angesteckt-Signal ist eindeutig dieser Wallbox zugeordnet",
+          "preheat_button": "PreCond-Starttaste am selben Gerät (optional)",
           "preheat_entity": "Vorklimatisierung aktiv · Reading (optional)",
           "preheat_value": "Wert bei aktiver Vorklimatisierung",
           "auto_takeover": "Laufende Ladung bei eindeutiger Standort-Zuordnung automatisch übernehmen"
