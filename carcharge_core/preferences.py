@@ -6,7 +6,7 @@ PREFS = {
     "mode": "MAN", "phase": "AUTO", "current": 6,
     "vehicle_target": 80, "house_target": 70, "reserve": 30,
     "vehicle": "auto", "wallbox_profile": "11 kW",
-    "battery_use": False, "battery_soc_limit": 30, "sun_mode_switch": False,
+    "battery_use": False, "battery_soc_limit": 30, "sun_mode_switch": False, "preheat_grid": False,
     "current_delay": 30,
 }
 PROFILES = {"11 kW": 16, "22 kW": 32}
@@ -17,7 +17,7 @@ def current_limit(settings, prefs):
 
 
 def validate_preference(settings, prefs, key, value):
-    if key in ("battery_use", "sun_mode_switch"):
+    if key in ("battery_use", "sun_mode_switch", "preheat_grid"):
         if type(value) is not bool:
             raise ValueError("invalid_preference")
         return
