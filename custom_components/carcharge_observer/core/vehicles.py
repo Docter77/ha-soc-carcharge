@@ -13,7 +13,7 @@ def profiles(raw):
         if (
             not isinstance(p, dict)
             or not required <= set(p)
-            or set(p) - required - {"identity_is_wallbox_specific", "preheat_entity", "preheat_value", "auto_takeover"}
+            or set(p) - required - {"identity_is_wallbox_specific", "preheat_entity", "preheat_button", "preheat_value", "auto_takeover"}
         ):
             raise ValueError("invalid_vehicle_profile")
         if "identity_is_wallbox_specific" in p and type(p["identity_is_wallbox_specific"]) is not bool:
@@ -45,6 +45,13 @@ def profiles(raw):
             or not isinstance(value, str)
             or not value
             or len(value) > 80
+        ):
+            raise ValueError("invalid_vehicle_preheat")
+        button = p.get("preheat_button", "")
+        if not isinstance(button, str) or button and (
+            not re.fullmatch(r"button\.[a-z0-9_]+", button)
+            or not entity or not p["identity_entity"] or p.get("identity_is_wallbox_specific") is not True
+            or value != "on" or any(row.get("preheat_button") == button for row in result)
         ):
             raise ValueError("invalid_vehicle_preheat")
         result.append(dict(p))
