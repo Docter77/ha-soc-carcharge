@@ -1,5 +1,9 @@
 # 0.0.8b5 — PV night shutdown
 
+## 0.0.8b8
+
+- Show a wallbox and NoCar for a confirmed empty connector in the live dashboard and demo. An unknown connection stays distinct. Saved vehicle profiles and charge control are unchanged.
+
 - Select individual PV generators that turn off at night. Count only their unavailable readings as zero under a confirmed below-horizon sun. Real readings, daylight checks and other meters remain unchanged.
 
 # 0.0.8b4 — manual charging status
