@@ -1,10 +1,25 @@
+"""One explicit climate request, permanently bound to one vehicle profile."""
+
+import time
+
 from homeassistant.components.button import ButtonEntity
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+
 from .controls import ControlEntity
+from .mapping import build_snapshot, state, timestamp
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    if entry.runtime_data.settings.get("control_enabled"):
-        async_add_entities(ControlButton(entry, k, n) for k, n in (("start", "Start"), ("stop", "Stop")))
+    settings = entry.runtime_data.settings
+    if settings.get("control_enabled"):
+        controls = [ControlButton(entry, k, n) for k, n in (("start", "Start"), ("stop", "Stop"))]
+        controls.extend(ClimateButton(entry, p) for p in settings["vehicle_profiles"]
+                        if p.get("preheat_entity") and p.get("identity_entity") and p.get("identity_is_wallbox_specific") is True)
+        controls.extend(ClimateSupply(entry, p) for p in settings["vehicle_profiles"]
+                        if p.get("preheat_entity") and p.get("identity_entity")
+                        and p.get("identity_is_wallbox_specific") is True)
+        async_add_entities(controls)
 
 
 class ControlButton(ControlEntity, ButtonEntity):
@@ -14,3 +29,128 @@ class ControlButton(ControlEntity, ButtonEntity):
 
     async def async_press(self):
         await self.coordinator.command(self.key)
+
+
+def _target(hass, profile):
+    """Match the exact device and config entry. Never derive names from license plates."""
+    registry = er.async_get(hass)
+    signal = registry.async_get(profile["preheat_entity"])
+    configured = profile.get("preheat_button")
+    if not signal or not signal.device_id or signal.disabled_by or not signal.config_entry_id:
+        return None
+    if signal.platform == "mbapi2020" and signal.unique_id.endswith("_preclimatestatus"):
+        uid = signal.unique_id.removesuffix("_preclimatestatus") + "_btn_preheat_start_now"
+        name = registry.async_get_entity_id("button", signal.platform, uid)
+        if configured and configured != name:
+            return None
+    else:
+        name = configured
+    target = registry.async_get(name) if name else None
+    if (not target or target.disabled_by or target.platform == "carcharge_observer"
+            or target.device_id != signal.device_id or target.config_entry_id != signal.config_entry_id
+            or target.platform != signal.platform or not name.startswith("button.")):
+        return None
+    row = hass.states.get(name)
+    # A button that has never been pressed legitimately has state unknown.
+    if row and row.state != "unavailable" and not row.attributes.get("restored"):
+        return name
+    return None
+
+
+def _check(rt, profile_id, now, charger):
+    if (not rt.settings.get("control_enabled") or rt.closed or not rt.preferences_loaded
+            or not charger or not charger.valid(now, rt.policy) or charger.error or charger.connected is not True):
+        return "disconnected", None
+    try:
+        matched = []
+        for p in rt.settings["vehicle_profiles"]:
+            if not p.get("identity_entity") or p.get("identity_is_wallbox_specific") is not True:
+                continue
+            identity = state(rt.hass.states, p["identity_entity"])
+            if not 0 <= now - timestamp(identity) <= 120:
+                return "uncertain", None
+            if identity.state == p["identity_value"]:
+                matched.append(p)
+        if len(matched) != 1 or matched[0]["id"] != profile_id or rt.identify().profile_id != profile_id:
+            return "uncertain", None
+        profile = matched[0]
+        if not profile.get("preheat_entity"):
+            return "unsupported", None
+        climate = state(rt.hass.states, profile["preheat_entity"])
+        if not 0 <= now - timestamp(climate) <= 120:
+            return "uncertain", None
+        if climate.state == profile.get("preheat_value", "on"):
+            return "active", None
+        if climate.state != "off" or profile.get("preheat_value", "on") != "on":
+            return "uncertain", None
+        target = _target(rt.hass, profile)
+        return ("ready", target) if target else ("unsupported", None)
+    except (ValueError, KeyError):
+        return "uncertain", None
+
+
+class ClimateSupply(ControlEntity, ButtonEntity):
+    """Explicitly request minimum power for an already active climate cycle."""
+
+    def __init__(self, entry, profile):
+        self.profile_id = profile["id"]
+        super().__init__(entry, "supply_" + self.profile_id, "PreCond Netzfreigabe " + profile["name"])
+
+    async def async_press(self):
+        rt = self.coordinator
+        async with rt.lock:
+            s, _ = rt.snapshot()
+            status, _ = _check(rt, self.profile_id, s.now, s.charger)
+            if (status != "active" or not rt.prefs.get("preheat_grid") or rt.preheat.active
+                    or (rt.gate.owned and (not rt.gate.armed or rt.gate.pending))
+                    or rt.recovery_journal or s.charger.allowed
+                    or self.profile_id in rt.preheat.blocked):
+                raise HomeAssistantError("Keine bestätigte, freigegebene Klimasitzung.")
+            if not await rt.preheat.update(s, requested=self.profile_id):
+                raise HomeAssistantError("Netzfreigabe nicht möglich.")
+            saved = rt.preheat.saved
+            if (saved.get("active") and saved.get("vehicle") == self.profile_id
+                    and isinstance(saved.get("since"), (float, int))):
+                rt.preheat.since = min(rt.preheat.since, saved["since"])
+                await rt.save()
+        rt.schedule()
+
+
+class ClimateButton(ControlEntity, ButtonEntity):
+    _attr_icon = "mdi:car-defrost-front"
+
+    def __init__(self, entry, profile):
+        self.profile_id = profile["id"]
+        self.deadline = 0
+        self.sending = False
+        super().__init__(entry, "climate_" + self.profile_id, "PreCond starten " + profile["name"])
+
+    @property
+    def extra_state_attributes(self):
+        rt = self.coordinator
+        snapshot = getattr(rt, "last_snapshot", None)
+        status, _ = _check(rt, self.profile_id, time.time(), snapshot.charger if snapshot else None)
+        if status == "ready" and (self.sending or time.monotonic() < self.deadline):
+            status = "waiting"
+        return {"climate_status": status, "profile_id": self.profile_id}
+
+    async def async_press(self):
+        rt = self.coordinator
+        # Avoid queueing a vehicle command behind a wallbox operation.
+        if self.sending or time.monotonic() < self.deadline or rt.lock.locked():
+            raise HomeAssistantError("PreCond ist beschäftigt. Bitte Rückmeldung abwarten.")
+        now = time.time()
+        snapshot, _, _ = build_snapshot(rt.hass.states, rt.settings, rt.policy, now)
+        status, target = _check(rt, self.profile_id, now, snapshot.charger)
+        if status != "ready" or not target:
+            raise HomeAssistantError("PreCond gesperrt. Anschluss, Fahrzeug und Klimastatus prüfen.")
+        self.sending = True
+        self.deadline = time.monotonic() + 120
+        self.async_write_ha_state()
+        try:
+            await rt.hass.services.async_call(
+                "button", "press", {"entity_id": target}, blocking=True, context=self._context
+            )
+        finally:
+            self.sending = False
+            self.async_write_ha_state()

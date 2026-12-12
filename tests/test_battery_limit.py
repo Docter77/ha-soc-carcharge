@@ -19,6 +19,19 @@ class BatteryLimitTests(unittest.IsolatedAsyncioTestCase):
             save=AsyncMock(),
         )
 
+    async def test_man_protects_hardware_floor_even_with_lower_user_floor(self):
+        rt = self.runtime()
+        rt.settings["battery_min_soc_pct"] = 15
+        rt.prefs.update(battery_use=True, battery_soc_limit=5)
+        cap = BatteryLimit(rt)
+        sample = self.snapshot(1000)
+        sample.battery_soc.value = 14.7
+        self.assertFalse(await cap.update(sample))
+        self.assertEqual(cap.lease["requested"], 0.5)
+        rt.hass.states["number.battery"] = row(0.5, "A", 1001)
+        sample.now = 1001
+        self.assertTrue(await cap.update(sample))
+
     def snapshot(self, now):
         return SimpleNamespace(now=now, battery_soc=SimpleNamespace(value=40, valid=lambda *a: True))
 

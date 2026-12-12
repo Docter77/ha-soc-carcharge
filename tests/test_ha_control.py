@@ -116,6 +116,135 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             current_change_delay_s=0,
         )
 
+    async def test_climate_request_checks_site_at_press_and_never_arms(self):
+        from homeassistant.exceptions import HomeAssistantError
+        from homeassistant.helpers import entity_registry
+        entry = await self.create(**self.preheat_options())
+        rt = entry.runtime_data
+        rows = entity_registry.async_get(self.hass).entities.values()
+        entity = next(r.entity_id for r in rows if r.unique_id == entry.entry_id + "_control_climate_family")
+        calls = []
+
+        async def press(*args, **kwargs):
+            calls.append(args)
+
+        async def request():
+            await self.hass.services.async_call("button", "press", {"entity_id": entity}, blocking=True)
+
+        from custom_components.carcharge_observer import button
+        with patch.object(button, "_target", return_value="button.example_climate"):
+            self.hass.states.async_set("binary_sensor.family_at_site", "off")
+            with self.assertRaises(HomeAssistantError):
+                await request()
+            self.hass.states.async_set("binary_sensor.family_at_site", "on")
+            self.hass.states.async_set("binary_sensor.family_preheat", "unavailable")
+            with self.assertRaises(HomeAssistantError):
+                await request()
+            self.hass.states.async_set("binary_sensor.family_preheat", "off")
+            await self.flush()
+            original = type(self.hass.services).async_call
+
+            async def intercept(service, domain, name, data=None, *args, **kwargs):
+                if data and data.get("entity_id") == "button.example_climate":
+                    return await press(domain, name, data)
+                return await original(service, domain, name, data, *args, **kwargs)
+
+            with patch.object(type(self.hass.services), "async_call", intercept):
+                await request()
+                with self.assertRaises(HomeAssistantError):
+                    await request()
+        self.assertEqual(calls, [("button", "press", {"entity_id": "button.example_climate"})])
+        self.assertFalse(rt.gate.armed)
+        self.assertFalse(rt.prefs["preheat_grid"])
+
+    async def test_matching_climate_device_only(self):
+        from types import SimpleNamespace as Obj
+        from custom_components.carcharge_observer import button
+        signal = Obj(platform="mbapi2020", device_id="one", config_entry_id="site",
+                     unique_id="example_preclimatestatus", disabled_by=None)
+        start = Obj(platform="mbapi2020", device_id="one", config_entry_id="site", disabled_by=None)
+        profile = {"preheat_entity": "binary_sensor.climate"}
+        self.hass.states.async_set("button.example_climate", "unknown")
+        items = {"binary_sensor.climate": signal, "button.example_climate": start}
+        with patch.object(button.er, "async_get") as registry:
+            registry.return_value.async_get.side_effect = items.get
+            registry.return_value.async_get_entity_id.return_value = "button.example_climate"
+            self.assertEqual(button._target(self.hass, profile), "button.example_climate")
+            registry.return_value.async_get_entity_id.assert_called_with(
+                "button", "mbapi2020", "example_btn_preheat_start_now")
+            start.device_id = "two"
+            self.assertIsNone(button._target(self.hass, profile))
+
+    async def test_preheat_grid_below_reserve_waits_for_discharge_cap(self):
+        opts = self.preheat_options()
+        opts.update(battery_power_entity="sensor.test_battery", battery_soc_entity="sensor.test_soc",
+                    battery_current_output="number.test_battery_limit", battery_reduced_current_a=0.5,
+                    battery_min_soc_pct=15)
+        attrs = {"unit_of_measurement": "A", "min": 0, "max": 25, "step": .1}
+        self.hass.states.async_set("number.test_battery_limit", 25, attrs)
+        self.hass.states.async_set("sensor.test_soc", 14.7, {"unit_of_measurement": "%"})
+        entry = await self.create(**opts)
+        rt = entry.runtime_data
+        await rt.preference("preheat_grid", True)
+        await self.flush()
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            self.hass.states.async_set("binary_sensor.family_preheat", "on")
+            await self.flush()
+            self.assertTrue(rt.preheat.active)
+            self.assertEqual(call.await_args.args[:2], ("number", "set_value"))
+            self.assertFalse(any(c.args[:2] == ("switch", "turn_on") for c in call.await_args_list))
+            self.hass.states.async_set("number.test_battery_limit", .5, attrs)
+            await self.flush()
+            self.assertEqual(call.await_args.args[:2], ("switch", "turn_on"))
+            self.assertEqual(rt.data["proposed_current"], 6)
+            self.assertEqual(rt.policy.reserve_pct, 15)
+
+    async def test_explicit_start_for_already_active_climate(self):
+        entry = await self.create(**self.preheat_options())
+        rt = entry.runtime_data
+        await rt.preference("preheat_grid", True)
+        await self.flush()
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            rt.preheat.observed_once = False
+            rt.preheat.seen.clear()
+            self.hass.states.async_set("binary_sensor.family_preheat", "on")
+            await self.flush()
+            self.assertFalse(rt.gate.owned)
+            await rt.command("start")
+            await self.flush()
+            self.assertTrue(rt.preheat.active)
+            self.assertEqual(call.await_args.args[:2], ("switch", "turn_on"))
+            self.assertEqual(rt.data["proposed_current"], 6)
+
+    async def test_manual_below_reserve_charges_to_vehicle_target_after_cap(self):
+        opts = self.preheat_options()
+        opts.update(battery_power_entity="sensor.test_battery", battery_soc_entity="sensor.test_soc",
+                    battery_current_output="number.test_battery_limit", battery_reduced_current_a=0.5,
+                    battery_min_soc_pct=15)
+        attrs = {"unit_of_measurement": "A", "min": 0, "max": 25, "step": .1}
+        self.hass.states.async_set("number.test_battery_limit", 25, attrs)
+        self.hass.states.async_set("sensor.test_soc", 14.6, {"unit_of_measurement": "%"})
+        self.hass.states.async_set("sensor.family_soc", 97, {"unit_of_measurement": "%"})
+        entry = await self.create(**opts)
+        rt = entry.runtime_data
+        await rt.preference("vehicle_target", 100)
+        await rt.preference("current", 6)
+        await self.flush()
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            await rt.command("start")
+            await self.flush()
+            self.assertEqual(call.await_args.args[:2], ("number", "set_value"))
+            self.assertFalse(any(c.args[:2] == ("switch", "turn_on") for c in call.await_args_list))
+            self.hass.states.async_set("number.test_battery_limit", .5, attrs)
+            await self.flush()
+            self.assertEqual(call.await_args.args[:2], ("switch", "turn_on"))
+            self.feedback(alw=True, nrg=[230,0,0,0,0,0,0,0,0,0,0,1380])
+            await self.flush()
+            self.hass.states.async_set("sensor.family_soc", 100, {"unit_of_measurement": "%"})
+            await self.flush()
+            self.assertFalse(rt.gate.armed)
+            self.assertEqual(call.await_args.args[:2], ("switch", "turn_off"))
+
     def preheat_options(self, *, automatic=False, active=False, at_site=True):
         options=self.outputs()
         self.hass.states.async_set('binary_sensor.family_at_site','on' if at_site else 'off')
