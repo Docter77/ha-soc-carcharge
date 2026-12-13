@@ -59,7 +59,65 @@ class BatteryLimitTests(unittest.IsolatedAsyncioTestCase):
         rt.hass.states["number.battery"] = row(10, "A", 1000)
         self.assertFalse(await cap.update(self.snapshot(1000)))
         rt.hass.services.async_call.assert_not_awaited()
-        self.assertEqual(cap.error, "battery_limit_changed_externally")
+        self.assertIsNone(cap.error)
+        self.assertIsNone(cap.lease)
+        rt.gate.owned = False
+        self.assertTrue(await cap.update(self.snapshot(1001)))
+        rt.hass.services.async_call.assert_not_awaited()
+
+    async def test_reserve_restores_latest_manual_limit_not_start_value(self):
+        rt = self.runtime()
+        cap = BatteryLimit(rt)
+        await cap.update(self.snapshot(1000))
+        for t, limit in ((1001, 15), (1004, 16)):
+            rt.hass.states["number.battery"] = row(.5, "A", t)
+            self.assertTrue(await cap.update(self.snapshot(t)))
+            rt.hass.states["number.battery"] = row(limit, "A", t+1)
+            self.assertFalse(await cap.update(self.snapshot(t+1)))
+            self.assertIsNone(cap.error)
+            self.assertFalse(await cap.update(self.snapshot(t+2)))
+            self.assertEqual(cap.lease["previous"], limit)
+            cap = BatteryLimit(rt, cap.lease)
+        rt.hass.states["number.battery"] = row(.5, "A", 1007)
+        rt.gate.owned = False
+        await cap.update(self.snapshot(1007))
+        self.assertEqual([c.args[2]["value"] for c in rt.hass.services.async_call.await_args_list],
+                         [.5, .5, .5, 16])
+
+    async def test_old_or_invalid_readback_cannot_disown_a_confirmed_cap(self):
+        rt = self.runtime()
+        cap = BatteryLimit(rt)
+        await cap.update(self.snapshot(1000))
+        rt.hass.states["number.battery"] = row(.5, "A", 1001)
+        self.assertTrue(await cap.update(self.snapshot(1001)))
+        for sample in (row(9, "A", 999), row(-1, "A", 1002), row("unavailable", "A", 1002)):
+            rt.hass.states["number.battery"] = sample
+            self.assertFalse(await cap.update(self.snapshot(1002)))
+            self.assertIsNone(cap.error)
+            self.assertEqual(cap.lease["previous"], 25)
+        self.assertEqual(rt.hass.services.async_call.await_count, 1)
+
+    async def test_never_raise_a_stricter_external_limit(self):
+        rt = self.runtime()
+        cap = BatteryLimit(rt)
+        rt.hass.states["number.battery"] = row(.2, "A", 1000)
+        self.assertTrue(await cap.update(self.snapshot(1000)))
+        self.assertIsNone(cap.lease)
+        rt.hass.services.async_call.assert_not_awaited()
+
+    async def test_edit_during_restore_journal_cancels_stale_write(self):
+        rt = self.runtime()
+        cap = BatteryLimit(rt)
+        await cap.update(self.snapshot(1000))
+        rt.hass.states["number.battery"] = row(.5, "A", 1001)
+        self.assertTrue(await cap.update(self.snapshot(1001)))
+        rt.gate.owned = False
+        rt.save.side_effect = lambda: rt.hass.states.update({"number.battery": row(12, "A", 1003)})
+        self.assertFalse(await cap.update(self.snapshot(1002)))
+        self.assertTrue(await cap.update(self.snapshot(1003)))
+        self.assertIsNone(cap.lease)
+        self.assertIsNone(cap.error)
+        self.assertEqual(rt.hass.services.async_call.await_count, 1)
 
     async def test_unused_limit_outage_above_floor_does_not_interrupt_man(self):
         rt = self.runtime()
