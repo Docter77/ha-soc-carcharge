@@ -90,6 +90,8 @@ MIT licensed. Published as a GitHub pre-release for supervised beta testing.
 
 Two saved checkboxes control **Use house battery in MAN** and **Sunrise AUTO / sunset MAN**. The MAN battery SOC limit is a separate saved percentage. With a configured writable battery discharge-current entity, SCC requests the reduced limit (default 0.5 A) when battery use is disabled or its SOC reaches the threshold. This is a current cap, not a promise of zero battery energy: 0.5 A at battery voltage can still supply power. The installation's hard battery reserve remains a separate bound.
 
+**Who enforces the inverter minimum SOC?** The PV inverter and battery management system enforce the battery’s own discharge minimum. In MAN, treat that minimum reading as informational. Reaching it, falling below it or temporarily losing that reading alone should not stop grid charging. Leave the inverter’s protection enabled. The optional MAN discharge cap, the configured SCC reserve and the vehicle charge target are separate controls.
+
 SCC journals the previous limit before writing, waits for new feedback, and restores its own change when the session ends or the mode changes. It does not overwrite a limit changed independently by another writer. No battery output is guessed; without a mapped, validated A-valued number entity, this inverter control is unavailable and the existing reserve still applies.
 
 The optional sun switch uses Home Assistant's local sunrise/sunset events. Sunrise selects AUTO and sunset selects MAN. It changes the selected mode and never arms or resumes an idle charging session. No private IP, car identifier or credentials are required by the public package.
