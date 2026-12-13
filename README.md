@@ -10,6 +10,12 @@ SCC stores the wallbox profile (11/22 kW), selected vehicle, MAN/AUTO, phases, c
 
 The laboratory is optional and hidden from the normal integration dashboard. To show it deliberately, use `show_laboratory: true` in the dashboard card. The public online simulator remains independent.
 
+### Current selector minimum
+
+The slider starts at the SCC minimum current (`min_current_a`, default 6 A). For a go-e charger, check the device's minimum charging current (`mca`) and the lower bound reported by the mapped current control (`amp`). Both must allow the desired value. The current setpoint and maximum limit (`ama`) are separate settings.
+
+To make 6 A selectable on a compatible charger, wait for the SCC session to end, then set the SCC minimum to 6 A in the integration options. Check that the dashboard slider starts at 6 A. This setting also defines the minimum used for preconditioning and AUTO minimum-current operation.
+
 ### Dashboard v27
 
 The public demo renders the same control component as this dashboard with synthetic inputs. When updating the dashboard, change the import in frontend/scc-demo.mjs and its simulated control bindings together. The demo-sync test checks the actual card import, bundled bytes, version, controls and behavior. The virtual power plant does not connect to Home Assistant.

@@ -8,6 +8,12 @@
 4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
 5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
 
+## Ladestrom ab 6 A auswählen
+
+1. Prüfe bei einer go-e den Wert „Min. Ladestrom“ (`mca`). Bei einer kompatiblen Wallbox lässt er sich auf 6 A setzen. Der Sollstrom (`amp`) und die Obergrenze (`ama`) bleiben getrennt einstellbar.
+2. Warte, bis die Strom-Entität der Wallbox in Home Assistant das Attribut `min: 6` meldet und die SCC-Ladesitzung beendet ist.
+3. Setze in den SCC-Optionen „Mindestladestrom (A)“ auf 6. Prüfe die Untergrenze am Schieberegler. Der Mindestwert gilt auch für die Vorklimatisierung und den Mindeststrom in AUTO.
+
 ## Bedienseite
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:

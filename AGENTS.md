@@ -9,6 +9,7 @@
 - Preserve per-vehicle SOC targets, selected vehicle, current, phases, wallbox profile and manual battery settings across reload/restart.
 - A generic Mercedes plugged-in reading is not automatically a wallbox-specific identity. Require an explicit association or manual selection; lock that selection for an owned session.
 - Only one writer may own a wallbox. Map outputs explicitly. Honor native current bounds, measured hardware/cable limits and fresh feedback; service return alone is not acknowledgement.
+- Distinguish the charger minimum, SCC minimum, current setpoint and maximum. The slider follows the SCC number entity. Verify both native lower bounds and preserve the selected current when lowering the minimum.
 - Optional battery caps require a writable A-valued entity, a journal before transport and readback. Restore only SCC's own changes; never overwrite another writer. The 0.5 A cap is not zero battery power.
 - Unavailable storage-limit telemetry must never interrupt an existing charge. Wait with the last confirmed wallbox state, without starts, current increases or phase changes. Keep explicit Stop and independent safety stops effective. Do not turn a data gap into a forced-stop timeout.
 - Failed initialization must never overwrite saved preferences. Wait/retry for unavailable mapped outputs at startup; preserve preferences even if storage cannot be read.
