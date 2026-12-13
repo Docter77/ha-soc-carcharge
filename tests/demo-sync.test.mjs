@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {Demo} from '../frontend/scc-demo-model.mjs';
-import {climateAction,startClimate,controlKeys,controlsFor,sendControl} from '../frontend/carcharge-live-model-v7.mjs';
+import {departureAction,sendDeparture,climateAction,startClimate,controlKeys,controlsFor,sendControl} from '../frontend/carcharge-live-model-v8.mjs';
 test('climate button binds to the displayed car independently of grid support',async()=>{
  for(const site of ['away','local','unplugged'])for(const car of [0,1,2])for(const grid of [true,false]){
   const d=new Demo();d.change('vehicle',d.cars[car].name);d.setSite(site);d.change('preheat_grid',grid);
@@ -61,4 +61,25 @@ test('independent MAN session returns to its own policy after climate ends',()=>
  d.change('start');d.advance(100);d.setClimate(true);d.advance(100);
  assert.equal(d.model.view().current,6);d.setClimate(false);d.advance(100);
  assert.equal(d.model.view().current,10);assert.ok(d.model.view().on);
+});
+
+test('departures are bound to one vehicle and never start climate or charging on save',async()=>{
+ const d=new Demo(),ctx=()=>d.context(()=>{});
+ const plan=departureAction(ctx());
+ for(const value of ['','24:00','13:60',null])assert.throws(()=>sendDeparture(ctx(),plan,value));
+ await sendDeparture(ctx(),plan,'00:00');
+ assert.equal(departureAction(ctx()).value,'00:00');
+ assert.throws(()=>sendDeparture(ctx(),plan,'07:31'));
+ assert.equal(d.climate,false);assert.equal(d.override,null);
+ const cancel=departureAction(ctx());
+ d.change('vehicle',d.cars[1].name);
+ assert.throws(()=>sendDeparture(ctx(),cancel,null));
+ assert.equal(departureAction(ctx()).value,null);
+ await sendDeparture(ctx(),departureAction(ctx()),'23:59');
+ assert.equal(departureAction(ctx()).value,'23:59');
+ await sendDeparture(ctx(),departureAction(ctx()),null);
+ assert.equal(departureAction(ctx()).value,null);
+ d.change('vehicle',d.cars[0].name);
+ assert.equal(departureAction(ctx()).value,'00:00');
+ d.setSite('away');assert.equal(departureAction(ctx()),null);
 });

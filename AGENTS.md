@@ -34,3 +34,5 @@ Explicit running-session takeover: the Start control becomes Take over for a con
 - Use the selected charging mode for the PV status in both dashboard views. MAN overrides the displayed model command only. Preserve raw diagnostics, filter values and the actual AUTO command.
 
 - Sleeping generators are an explicit opt-in subset of PV inputs. Never generalize the night rule to daytime, unknown states, grid or storage. Preserve the age of all actual samples.
+
+- Mercedes determines the climate start from the requested single departure. Never calculate an SCC lead time or send a start when the dashboard time field changes. Confirm device, entry and local identity again before submission. Keep weekly plans untouched. Test with simulated commands only.

@@ -5,7 +5,7 @@ globalThis.customElements = {get:()=>true};
 globalThis.HTMLElement = class {
  attachShadow(){this.shadowRoot={querySelectorAll:()=>[],querySelector:()=>null};}
 };
-const {SCCLiveControl}=await import('../frontend/carcharge-live-ui-v14.mjs');
+const {SCCLiveControl}=await import('../frontend/carcharge-live-ui-v15.mjs');
 test('Cable feedback overrides saved vehicle and image without changing preferences',()=>{
  const demo=new Demo(), control=new SCCLiveControl();
  const show=(site,valid=true)=>{
@@ -36,4 +36,29 @@ test('Cable feedback overrides saved vehicle and image without changing preferen
   assert.match(back,/Orion/);
   assert.doesNotMatch(back,/NoCar/);
  }
+});
+test('departure picker sends only on explicit confirmation and clears on car switch',async()=>{
+ const demo=new Demo(), control=new SCCLiveControl();
+ const nodes=new Map();
+ control.shadowRoot.querySelector=selector=>{
+  if(!nodes.has(selector))nodes.set(selector,{});
+  return nodes.get(selector);
+ };
+ const refresh=()=>control.setContext(demo.context(refresh));
+ refresh();
+ assert.match(control.shadowRoot.innerHTML,/>Sofort</);
+ nodes.get('[data-plan-toggle]').onclick();
+ assert.match(control.shadowRoot.innerHTML,/type="time"/);
+ const input=nodes.get('[data-departure]');
+ input.value='07:42';input.oninput();refresh();
+ assert.equal(demo.cars[0].departure,undefined);
+ await nodes.get('[data-plan-send]').onclick();
+ assert.equal(demo.cars[0].departure,'07:42:00');
+ assert.match(control.shadowRoot.innerHTML,/Abfahrt · 07:42/);
+ assert.equal(demo.climate,false);
+ await nodes.get('[data-plan-cancel]').onclick();
+ assert.equal(demo.cars[0].departure,null);
+ demo.change('vehicle',demo.cars[1].name);refresh();
+ assert.equal(control.planOpen,false);
+ assert.equal(control.planDraft,null);
 });

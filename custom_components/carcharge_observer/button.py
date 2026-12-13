@@ -7,6 +7,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from .controls import ControlEntity
+from .departure import binding, request
 from .mapping import build_snapshot, state, timestamp
 
 
@@ -19,6 +20,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         controls.extend(ClimateSupply(entry, p) for p in settings["vehicle_profiles"]
                         if p.get("preheat_entity") and p.get("identity_entity")
                         and p.get("identity_is_wallbox_specific") is True)
+        controls.extend(CancelDeparture(entry, p) for p in settings["vehicle_profiles"] if binding(hass, p))
         async_add_entities(controls)
 
 
@@ -137,7 +139,8 @@ class ClimateButton(ControlEntity, ButtonEntity):
     async def async_press(self):
         rt = self.coordinator
         # Avoid queueing a vehicle command behind a wallbox operation.
-        if self.sending or time.monotonic() < self.deadline or rt.lock.locked():
+        if (self.sending or time.monotonic() < self.deadline or rt.lock.locked()
+                or getattr(rt, "climate_busy", False) or time.monotonic() < getattr(rt, "climate_until", 0)):
             raise HomeAssistantError("PreCond ist beschäftigt. Bitte Rückmeldung abwarten.")
         now = time.time()
         snapshot, _, _ = build_snapshot(rt.hass.states, rt.settings, rt.policy, now)
@@ -145,6 +148,8 @@ class ClimateButton(ControlEntity, ButtonEntity):
         if status != "ready" or not target:
             raise HomeAssistantError("PreCond gesperrt. Anschluss, Fahrzeug und Klimastatus prüfen.")
         self.sending = True
+        rt.climate_busy = True
+        rt.climate_until = time.monotonic() + 15
         self.deadline = time.monotonic() + 120
         self.async_write_ha_state()
         try:
@@ -153,4 +158,20 @@ class ClimateButton(ControlEntity, ButtonEntity):
             )
         finally:
             self.sending = False
+            rt.climate_busy = False
             self.async_write_ha_state()
+
+
+class CancelDeparture(ControlEntity, ButtonEntity):
+    _attr_icon = "mdi:calendar-remove"
+
+    def __init__(self, entry, profile):
+        self.profile_id = profile["id"]
+        super().__init__(entry, "cancel_departure_" + self.profile_id, "PreCond Abfahrt löschen " + profile["name"])
+
+    @property
+    def extra_state_attributes(self):
+        return {"profile_id": self.profile_id}
+
+    async def async_press(self):
+        await request(self.coordinator, self.profile_id, None, self._context)

@@ -1,9 +1,9 @@
 # SCC BETA installieren
 
-**Version 0.0.8b8 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
+**Version 0.0.8b9 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
 
 1. In HACS die benutzerdefinierten Repositorys öffnen. `https://github.com/Docter77/ha-soc-carcharge` hinzufügen, Kategorie **Integration**.
-2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b8** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
+2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b9** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
 3. Unter Einstellungen → Geräte & Dienste die Integration **SCC – SOC CarCharge** hinzufügen.
 4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
 5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
@@ -18,7 +18,7 @@
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
 
-`/carcharge_observer_static/carcharge-debug-card-v27.js`
+`/carcharge_observer_static/carcharge-debug-card-v28.js`
 
 Dann eine manuelle Karte hinzufügen:
 
@@ -26,7 +26,7 @@ Dann eine manuelle Karte hinzufügen:
 type: custom:smart-car-charge-dashboard
 ```
 
-Optional kannst du in der Karte `pv_display_entity: sensor.pv_total` mit deinem Summensensor in W oder kW setzen. Er dient nur der Anzeige. Ersetze die bisherige Ressource durch v27 und lade die Seite neu.
+Optional kannst du in der Karte `pv_display_entity: sensor.pv_total` mit deinem Summensensor in W oder kW setzen. Er dient nur der Anzeige. Ersetze die bisherige Ressource durch v28 und lade die Seite neu.
 
 Die Reiter enthalten Bedienung, getrenntes Ladelabor, Diagnose, Einrichtung und Informationen. Im Beobachtungsmodus zeigt die Bedienung echte Messwerte und speichert Vorgaben, sendet aber keine Wallboxbefehle. Das Ladelabor ist standardmäßig ausgeblendet und nur mit `show_laboratory: true` sichtbar. Erst bei ausdrücklich aktivierter Steuerung bedient sie die SCC-Entitäten. Die Einrichtung erfolgt über die nativen HA-Optionen.
 
@@ -61,3 +61,12 @@ Bei MAN mit eingerichtetem Entladelimit begrenzt die Hausreserve die Batterieent
 Unter MAN/AUTO sendet die Taste einmalig den Startbefehl an das eindeutig an dieser Wallbox angeschlossene Fahrzeug. Die Rückmeldung kommt vom Auto. Der separate Netz-Haken erlaubt bei einem neuen Klimasignal die Mindeststromfreigabe. Ohne Haken kann die Klima die Fahrzeugbatterie nutzen. Der Ladestopp beendet keine Fahrzeugklima.
 
 Pro Fahrzeug sind ein eindeutiges standortbezogenes Stecksignal und eine aktuelle Aus/Ein-Klimameldung erforderlich. Bei MBAPI2020 nutzt SCC die Starttaste desselben Geräts mit passender Fahrzeugkennung. Sonst die HA-Starttaste desselben Geräts im Profil auswählen. Der Beobachter bleibt ohne Startfunktion. Dashboard nach Ressourcenwechsel neu laden.
+
+## PreCond für Mercedes
+
+- **Sofort** fordert die Vorklimatisierung für den eindeutig angeschlossenen Mercedes an.
+- **Abfahrt** öffnet die Uhrzeitauswahl. Erst **Planen** sendet die gewünschte einmalige Abfahrtszeit an das Fahrzeug. Mercedes berechnet den Start. Die Uhrzeit gilt in der Ortszeit des Fahrzeugs.
+- Bei einer gemeldeten Einzelabfahrt erscheinen **Ändern** und **Löschen**. Wochenpläne bleiben geschützt. Eine alte Uhrzeit bei ausgeschaltetem Abfahrtsmodus wird ignoriert. Prüfe, ob das Auto die gewünschte Zeit zurückmeldet.
+- **PreCond aus dem Netz erlauben** gilt separat. Erst die bestätigte Vorklimatisierung kann die Mindeststromversorgung auslösen. Wallbox-STOP löscht keinen Fahrzeugplan.
+
+Voraussetzung ist MBAPI2020 mit dem Dienst `preconditioning_configure` und passenden Sensoren für Abfahrtsmodus und Uhrzeit. Der Anschluss an dieser Wallbox und der Klimastatus müssen eindeutig sein. Das Setzen der SCC-Zeitentität in HA sendet unmittelbar eine Planungsanforderung an Mercedes.

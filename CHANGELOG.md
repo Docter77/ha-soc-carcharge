@@ -1,3 +1,8 @@
+# 0.0.8b9 — PreCond now or by departure
+
+- Schedule, replace and cancel a single departure for a confirmed local Mercedes through MBAPI2020. Keep immediate start, charging and grid support independent. Show vehicle feedback and protect weekly plans.
+- The demo uses the same controls with simulated per-car plans.
+
 # 0.0.8b5 — PV night shutdown
 
 ## 0.0.8b8

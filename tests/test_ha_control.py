@@ -929,3 +929,56 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(rt.data["prefs"]["house_target"], 75)
             self.assertEqual(rt.prefs["mode"], "MAN")
             call.assert_not_awaited()
+
+    async def test_departure_native_action_identity_and_plan_checks(self):
+        from homeassistant.exceptions import HomeAssistantError
+        from homeassistant.helpers import entity_registry
+        from custom_components.carcharge_observer import button, departure
+        link = ("DEMO0000000000001", "sensor.plan_mode", "sensor.plan_time")
+        self.hass.states.async_set(link[1], "0")
+        self.hass.states.async_set(link[2], "07:15")
+        calls = []
+
+        async def record(call):
+            calls.append(dict(call.data))
+
+        self.hass.services.async_register("mbapi2020", "preconditioning_configure", record)
+        with (patch.object(button, "binding", return_value=link),
+              patch("custom_components.carcharge_observer.time.binding", return_value=link),
+              patch.object(departure, "binding", return_value=link),
+              patch.object(button, "_target", return_value="button.example_climate")):
+            entry = await self.create(**self.preheat_options())
+            rt = entry.runtime_data
+            registry = entity_registry.async_get(self.hass)
+            def entity(domain, key):
+                return registry.async_get_entity_id(domain, "carcharge_observer", entry.entry_id + "_control_" + key + "_family")
+            clock = entity("time", "departure")
+            cancel = entity("button", "cancel_departure")
+            self.assertTrue(clock and cancel)
+
+            async def submit(value):
+                await self.hass.services.async_call("time", "set_value", {"entity_id": clock, "time": value}, blocking=True)
+
+            await submit("00:00:00")
+            self.assertEqual(calls, [{"vin": link[0], "departure_time_mode": 1, "departure_time": 0}])
+            self.assertEqual(self.hass.states.get(clock).state, "unknown")
+            with self.assertRaises(HomeAssistantError):
+                await submit("08:00:00")
+            rt.climate_until = 0
+            self.hass.states.async_set(link[1], "2")
+            with self.assertRaises(HomeAssistantError):
+                await submit("08:00:00")
+            self.hass.states.async_set(link[1], "1")
+            await self.flush()
+            self.assertEqual(self.hass.states.get(clock).state, "07:15:00")
+            self.hass.states.async_set("binary_sensor.family_at_site", "off")
+            with self.assertRaises(HomeAssistantError):
+                await submit("08:00:00")
+            self.hass.states.async_set("binary_sensor.family_at_site", "on")
+            await submit("07:45:00")
+            self.assertEqual(calls[-1]["departure_time"], 465)
+            rt.climate_until = 0
+            await self.hass.services.async_call("button", "press", {"entity_id": cancel}, blocking=True)
+            self.assertEqual(calls[-1], {"vin": link[0], "departure_time_mode": 0})
+            self.assertEqual(len(calls), 3)
+            self.assertFalse(rt.gate.armed)

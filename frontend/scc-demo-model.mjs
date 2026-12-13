@@ -1,5 +1,5 @@
 import {ControlModel} from './carcharge-control-model-v2.mjs';
-import {controlKeys} from './carcharge-live-model-v7.mjs';
+import {controlKeys} from './carcharge-live-model-v8.mjs';
 
 // Adapter for the actual dashboard. No Home Assistant instance or network transport.
 export class Demo {
@@ -108,7 +108,18 @@ export class Demo {
   registry.push({entity_id:climate,unique_id:entryId+'_control_climate_'+this.car,config_entry_id:entryId,platform:'carcharge_observer'});
   states[climate]={state:'unknown',attributes:{profile_id:String(this.car),
    climate_status:this.car===2?'unsupported':this.climate?'active':'ready'}};
+  if(this.car!==2){
+   for(const [domain,key] of [['time','departure'],['button','cancel_departure']]){
+    const id=domain+'.'+key+'_'+this.car;
+    registry.push({entity_id:id,unique_id:entryId+'_control_'+key+'_'+this.car,config_entry_id:entryId,platform:'carcharge_observer'});
+    states[id]={state:domain==='time'&&car.departure?car.departure:'unknown',attributes:{profile_id:String(this.car),departure_status:car.departure?'planned':'off'}};
+   }
+  }
   const hass={states,callService:async(domain,action,data)=>{
+   if(data.entity_id==='time.departure_'+this.car||data.entity_id==='button.cancel_departure_'+this.car){
+    if(!this.local||this.climate||this.car===2)throw Error('Kein eindeutiges Fahrzeug');
+    car.departure=domain==='time'?data.time:null;onChange();return;
+   }
    if(data.entity_id.startsWith('button.climate_')){
     if(domain!=='button'||action!=='press'||data.entity_id!=='button.climate_'+this.car||!this.local||this.car===2||this.climate)throw Error('Kein eindeutiges Fahrzeug');
     this.setClimate(true);onChange();return;
