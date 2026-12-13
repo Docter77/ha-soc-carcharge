@@ -92,7 +92,7 @@ Two saved checkboxes control **Use house battery in MAN** and **Sunrise AUTO / s
 
 **Who enforces the inverter minimum SOC?** The PV inverter and battery management system enforce the battery’s own discharge minimum. In MAN, treat that minimum reading as informational. Reaching it, falling below it or temporarily losing that reading alone should not stop grid charging. Leave the inverter’s protection enabled. The optional MAN discharge cap, the configured SCC reserve and the vehicle charge target are separate controls.
 
-SCC journals the previous limit before writing, waits for new feedback, and restores its own change when the session ends or the mode changes. It does not overwrite a limit changed independently by another writer. No battery output is guessed; without a mapped, validated A-valued number entity, this inverter control is unavailable and the existing reserve still applies.
+Changing the discharge limit during MAN does not stop charging. An independent change after a confirmed cap cancels the old restore value. If grid-only charging or the reserve still requires a temporary cap, SCC journals the latest limit before reducing it again. It never raises a stricter limit to apply the cap. On release SCC restores only its own confirmed change. Without a mapped, validated A-valued number entity, this inverter control is unavailable and the existing reserve still applies.
 
 The optional sun switch uses Home Assistant's local sunrise/sunset events. Sunrise selects AUTO and sunset selects MAN. It changes the selected mode and never arms or resumes an idle charging session. No private IP, car identifier or credentials are required by the public package.
 

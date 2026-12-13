@@ -32,8 +32,9 @@ class BatteryLimit:
         row = rt.hass.states.get(entity)
         try:
             value = float(row.state)
-            if getattr(row, "attributes", {}).get("restored") or not math.isfinite(value) or row.attributes.get("unit_of_measurement") != "A":
+            if getattr(row, "attributes", {}).get("restored") or not math.isfinite(value) or value < 0 or row.attributes.get("unit_of_measurement") != "A":
                 raise ValueError()
+            reported = timestamp(row)
         except (ValueError, TypeError, AttributeError):
             self.unavailable_since = snapshot.now if self.unavailable_since is None else self.unavailable_since
             # Missing telemetry is a hold, never a stop or a new output intent.
@@ -45,7 +46,7 @@ class BatteryLimit:
             self.error = "battery_limit_identity_changed"
             return False
         if self.lease and self.lease.get("pending"):
-            if abs(value-self.lease["requested"]) < .051 and timestamp(row) > self.lease["sent_at"]:
+            if abs(value-self.lease["requested"]) < .051 and reported > self.lease["sent_at"]:
                 restoring = self.lease["pending"] == "restore"
                 self.lease = None if restoring else self.lease | {"pending": None}
                 await rt.save()
@@ -54,20 +55,29 @@ class BatteryLimit:
                 # Slow writes/readback remain a hold, without a forced-stop
                 # timeout or repeated writes. Explicit Stop still passes through.
                 return False
-        if self.lease and abs(value-cap) >= .051:
-            # Another writer changed the limit. Do not overwrite that writer.
+        if self.lease and abs(value-self.lease["requested"]) >= .051:
+            # A confirmed external edit supersedes our restore value, not MAN.
+            # Re-evaluate the reserve on the next sample, with a new journal.
+            if reported <= self.lease["sent_at"]:
+                return False
             self.lease = None
-            self.error = "battery_limit_changed_externally"
             await rt.save()
-            return False
+            return not wanted or value <= cap
+        previous_lease = self.lease
         release = self.lease and (not rt.gate.owned or (rt.prefs["mode"] != "MAN" and not climate) or (manual and not wanted))
-        if wanted and not self.lease and abs(value-cap) >= .051:
+        if wanted and not self.lease and value-cap >= .051:
             self.lease = {"entity": entity, "previous": value, "requested": cap, "pending": "cap", "sent_at": snapshot.now}
         elif release:
             self.lease = self.lease | {"requested": self.lease["previous"], "pending": "restore", "sent_at": snapshot.now}
         else:
             return True
         await rt.save()  # Persist before transport; a service return is not confirmation.
+        # A concurrent edit during the journal write invalidates this intent.
+        latest = rt.hass.states.get(entity)
+        if not latest or latest.state != row.state or latest.attributes != row.attributes:
+            self.lease = previous_lease
+            await rt.save()
+            return False
         try:
             # Do not block Stop behind a slow inverter connection. Only fresh
             # entity feedback confirms transport, including an applied write
