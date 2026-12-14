@@ -1,3 +1,7 @@
+# 0.0.8b10 — Mercedes departure scheduling fix
+
+- Preserve the original entity registry keys and pass the uppercase VIN to MBAPI2020 for creating, changing and cancelling a single departure. Keep device and account checks in place. No dashboard update is required for users of card v28.
+
 # 0.0.8b9 — PreCond now or by departure
 
 - Schedule, replace and cancel a single departure for a confirmed local Mercedes through MBAPI2020. Keep immediate start, charging and grid support independent. Show vehicle feedback and protect weekly plans.

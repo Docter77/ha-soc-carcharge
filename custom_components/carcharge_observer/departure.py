@@ -24,15 +24,16 @@ def binding(hass, profile):
     match = re.fullmatch(r"([A-Za-z0-9]{17})_preclimatestatus", signal.unique_id)
     if not match:
         return None
-    vin = match[1]
+    registry_id = match[1]
     sources = []
     for suffix in ("departuretimemode", "departuretime"):
-        name = registry.async_get_entity_id("sensor", DOMAIN, f"{vin}_{suffix}")
+        name = registry.async_get_entity_id("sensor", DOMAIN, f"{registry_id}_{suffix}")
         item = registry.async_get(name) if name else None
         if not item or item.disabled_by or item.device_id != signal.device_id or item.config_entry_id != signal.config_entry_id:
             return None
         sources.append(name)
-    return vin, *sources
+    # Keep registry lookups case-sensitive. MBAPI2020 keys its cars by uppercase VIN.
+    return registry_id.upper(), *sources
 
 
 def read_plan(hass, link):

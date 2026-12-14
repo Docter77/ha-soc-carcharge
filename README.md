@@ -1,6 +1,6 @@
 # SCC — SOC CarCharge
 
-**BETA 0.0.8b9 · experimental · physical charger acceptance still pending.**
+**BETA 0.0.8b10 · experimental · physical charger acceptance still pending.**
 
 ## Live use and saved settings
 
@@ -149,6 +149,8 @@ MAN with a configured storage discharge limit uses the battery floor to restrict
 **PreCond → Sofort** sends one request to the confirmed local vehicle. Require a site-qualified plug sensor and fresh off/on climate status. For MBAPI2020 SCC matches the native immediate start button by device, vehicle identifier and integration entry. For other providers select the climate start button of the same device in the profile. The separate grid switch permits minimum charging on a new climate cycle. With grid support disabled the car may consume its own battery. Stopping charging does not stop the vehicle climate. Observation has no vehicle commands.
 
 ### PreCond by departure time
+
+If planning reports “Given VIN/FIN is not managed by any coordinator”, upgrade to 0.0.8b10 or later. SCC preserves the original sensor IDs and sends the uppercase VIN required by MBAPI2020. Check the vehicle’s reported plan before retrying. If the error persists, verify that the vehicle belongs to the configured account and is enabled in the integration options.
 
 For a compatible Mercedes with MBAPI2020, select **Abfahrt**, choose the next departure in vehicle local time and press **Planen**. Entering a time alone in the dashboard sends nothing. SCC requests a single departure. Mercedes decides when to start heating or cooling. There is no SCC lead time, browser timer, daily repeat or restart replay.
 

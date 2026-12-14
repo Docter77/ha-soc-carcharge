@@ -36,3 +36,5 @@ Explicit running-session takeover: the Start control becomes Take over for a con
 - Sleeping generators are an explicit opt-in subset of PV inputs. Never generalize the night rule to daytime, unknown states, grid or storage. Preserve the age of all actual samples.
 
 - Mercedes determines the climate start from the requested single departure. Never calculate an SCC lead time or send a start when the dashboard time field changes. Confirm device, entry and local identity again before submission. Keep weekly plans untouched. Test with simulated commands only.
+
+- Preserve MBAPI2020 registry identifier casing when resolving entities. Use uppercase VINs for the case-sensitive service lookup. Test lowercase IDs, mismatched devices and mismatched integration entries.

@@ -934,7 +934,28 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
         from homeassistant.exceptions import HomeAssistantError
         from homeassistant.helpers import entity_registry
         from custom_components.carcharge_observer import button, departure
-        link = ("DEMO0000000000001", "sensor.plan_mode", "sensor.plan_time")
+        from types import SimpleNamespace as Obj
+
+        # MBAPI2020 registers lowercase entity IDs but routes services by uppercase VIN.
+        vin = "DEMO0000000000001"
+        profile = {"preheat_entity": "binary_sensor.family_preheat",
+                   "identity_entity": "binary_sensor.family_at_site", "identity_is_wallbox_specific": True}
+        def signal(suffix):
+            return Obj(platform="mbapi2020", device_id="one", config_entry_id="site",
+                       unique_id=f"{vin.lower()}_{suffix}", disabled_by=None)
+        items = {profile["preheat_entity"]: signal("preclimatestatus"),
+                 "sensor.plan_mode": signal("departuretimemode"), "sensor.plan_time": signal("departuretime")}
+        lookup = {("sensor", "mbapi2020", row.unique_id): name for name, row in items.items()}
+        with patch.object(entity_registry, "async_get") as registry:
+            registry.return_value.async_get.side_effect = items.get
+            registry.return_value.async_get_entity_id.side_effect = lambda *key: lookup.get(key)
+            link = departure.binding(self.hass, profile)
+            self.assertEqual(link, (vin, "sensor.plan_mode", "sensor.plan_time"))
+            items["sensor.plan_time"].config_entry_id = "other"
+            self.assertIsNone(departure.binding(self.hass, profile))
+            items["sensor.plan_time"].config_entry_id = "site"
+            items["sensor.plan_mode"].device_id = "two"
+            self.assertIsNone(departure.binding(self.hass, profile))
         self.hass.states.async_set(link[1], "0")
         self.hass.states.async_set(link[2], "07:15")
         calls = []
@@ -976,7 +997,7 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
                 await submit("08:00:00")
             self.hass.states.async_set("binary_sensor.family_at_site", "on")
             await submit("07:45:00")
-            self.assertEqual(calls[-1]["departure_time"], 465)
+            self.assertEqual(calls[-1], {"vin": vin, "departure_time_mode": 1, "departure_time": 465})
             rt.climate_until = 0
             await self.hass.services.async_call("button", "press", {"entity_id": cancel}, blocking=True)
             self.assertEqual(calls[-1], {"vin": link[0], "departure_time_mode": 0})
