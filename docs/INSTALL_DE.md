@@ -1,9 +1,9 @@
 # SCC BETA installieren
 
-**Version 0.0.8b10 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
+**Version 0.0.8b11 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
 
 1. In HACS die benutzerdefinierten Repositorys öffnen. `https://github.com/Docter77/ha-soc-carcharge` hinzufügen, Kategorie **Integration**.
-2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b10** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
+2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b11** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
 3. Unter Einstellungen → Geräte & Dienste die Integration **SCC – SOC CarCharge** hinzufügen.
 4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
 5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
@@ -18,7 +18,7 @@
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
 
-`/carcharge_observer_static/carcharge-debug-card-v28.js`
+`/carcharge_observer_static/carcharge-debug-card-v29.js`
 
 Dann eine manuelle Karte hinzufügen:
 
@@ -70,3 +70,7 @@ Pro Fahrzeug sind ein eindeutiges standortbezogenes Stecksignal und eine aktuell
 - **PreCond aus dem Netz erlauben** gilt separat. Erst die bestätigte Vorklimatisierung kann die Mindeststromversorgung auslösen. Wallbox-STOP löscht keinen Fahrzeugplan.
 
 Voraussetzung ist MBAPI2020 mit dem Dienst `preconditioning_configure` und passenden Sensoren für Abfahrtsmodus und Uhrzeit. Der Anschluss an dieser Wallbox und der Klimastatus müssen eindeutig sein. Das Setzen der SCC-Zeitentität in HA sendet unmittelbar eine Planungsanforderung an Mercedes.
+
+### Klimatisierung beenden
+
+Bei bestätigter aktiver Vorklimatisierung drücke neben **Sofort** auf **Klima stoppen**. Der Mercedes muss an diesem Ladepunkt eindeutig erkannt sein. Warte auf die Rückmeldung des Fahrzeugs. Eine gespeicherte Abfahrt bleibt erhalten. Der große **STOP** betrifft weiter die Wallbox. Eine reine Vorheizladung endet mit dem gemeldeten Klima-Aus. Eine unabhängige Ladesitzung folgt wieder ihrer eigenen Regelung.

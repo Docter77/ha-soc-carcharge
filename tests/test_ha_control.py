@@ -157,6 +157,48 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(rt.gate.armed)
         self.assertFalse(rt.prefs["preheat_grid"])
 
+    async def test_immediate_climate_stop_requires_confirmed_active_car_and_is_separate(self):
+        from homeassistant.exceptions import HomeAssistantError
+        from homeassistant.helpers import entity_registry
+        from custom_components.carcharge_observer import button
+
+        native = "button.example_preheat_stop"
+        calls = []
+        original = type(self.hass.services).async_call
+
+        async def intercept(service, domain, name, data=None, *args, **kwargs):
+            if data and data.get("entity_id") == native:
+                calls.append((domain, name, data))
+                return
+            return await original(service, domain, name, data, *args, **kwargs)
+
+        with patch.object(button, "_target", side_effect=lambda *a, **kw: native if kw.get("stop") else None):
+            entry = await self.create(**self.preheat_options())
+            rt = entry.runtime_data
+            registry = entity_registry.async_get(self.hass)
+            entity = registry.async_get_entity_id("button", "carcharge_observer",
+                                                  entry.entry_id + "_control_stop_climate_family")
+            self.assertTrue(entity)
+
+            async def stop():
+                await self.hass.services.async_call("button", "press", {"entity_id": entity}, blocking=True)
+
+            with patch.object(type(self.hass.services), "async_call", intercept):
+                for climate, site in [("off", "on"), ("unavailable", "on"), ("on", "off")]:
+                    self.hass.states.async_set("binary_sensor.family_preheat", climate)
+                    self.hass.states.async_set("binary_sensor.family_at_site", site)
+                    with self.assertRaises(HomeAssistantError):
+                        await stop()
+                self.hass.states.async_set("binary_sensor.family_at_site", "on")
+                await self.flush()
+                rt.climate_until = time.monotonic() + 15
+                await stop()
+                with self.assertRaises(HomeAssistantError):
+                    await stop()
+        self.assertEqual(calls, [("button", "press", {"entity_id": native})])
+        self.assertFalse(rt.gate.armed)
+        self.assertFalse(rt.gate.owned)
+
     async def test_matching_climate_device_only(self):
         from types import SimpleNamespace as Obj
         from custom_components.carcharge_observer import button
@@ -172,6 +214,21 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(button._target(self.hass, profile), "button.example_climate")
             registry.return_value.async_get_entity_id.assert_called_with(
                 "button", "mbapi2020", "example_btn_preheat_start_now")
+            stop = Obj(platform="mbapi2020", device_id="one", config_entry_id="site", disabled_by=None)
+            items["button.example_stop"] = stop
+            registry.return_value.async_get_entity_id.return_value = "button.example_stop"
+            self.assertEqual(button._target(self.hass, profile, stop=True, registry_only=True), "button.example_stop")
+            self.assertIsNone(button._target(self.hass, profile, stop=True))
+            self.hass.states.async_set("button.example_stop", "unknown")
+            self.assertEqual(button._target(self.hass, profile, stop=True), "button.example_stop")
+            registry.return_value.async_get_entity_id.assert_called_with(
+                "button", "mbapi2020", "example_btn_preheat_stop_now")
+            stop.config_entry_id = "another"
+            self.assertIsNone(button._target(self.hass, profile, stop=True))
+            stop.config_entry_id = "site"
+            stop.device_id = "two"
+            self.assertIsNone(button._target(self.hass, profile, stop=True))
+            registry.return_value.async_get_entity_id.return_value = "button.example_climate"
             start.device_id = "two"
             self.assertIsNone(button._target(self.hass, profile))
 

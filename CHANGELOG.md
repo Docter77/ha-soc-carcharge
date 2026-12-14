@@ -1,3 +1,8 @@
+# 0.0.8b11 — Stop active preconditioning
+
+- Card v29 adds **Klima stoppen** beside **Sofort** for a confirmed local Mercedes. The dedicated native climate stop action keeps departure plans intact. The main charging stop stays independent.
+- Added matching simulator controls and tests for vehicle changes, stale controls and duplicate presses.
+
 # 0.0.8b10 — Mercedes departure scheduling fix
 
 - Preserve the original entity registry keys and pass the uppercase VIN to MBAPI2020 for creating, changing and cancelling a single departure. Keep device and account checks in place. No dashboard update is required for users of card v28.

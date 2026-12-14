@@ -5,7 +5,7 @@ globalThis.customElements = {get:()=>true};
 globalThis.HTMLElement = class {
  attachShadow(){this.shadowRoot={querySelectorAll:()=>[],querySelector:()=>null};}
 };
-const {SCCLiveControl}=await import('../frontend/carcharge-live-ui-v15.mjs');
+const {SCCLiveControl}=await import('../frontend/carcharge-live-ui-v16.mjs');
 test('Cable feedback overrides saved vehicle and image without changing preferences',()=>{
  const demo=new Demo(), control=new SCCLiveControl();
  const show=(site,valid=true)=>{
@@ -56,6 +56,13 @@ test('departure picker sends only on explicit confirmation and clears on car swi
  assert.equal(demo.cars[0].departure,'07:42:00');
  assert.match(control.shadowRoot.innerHTML,/Abfahrt · 07:42/);
  assert.equal(demo.climate,false);
+ assert.match(control.shadowRoot.innerHTML,/data-climate-stop disabled>Klima stoppen/);
+ await nodes.get('[data-climate]').onclick();
+ assert.equal(demo.climate,true);
+ assert.match(control.shadowRoot.innerHTML,/data-climate-stop *>Klima stoppen/);
+ await nodes.get('[data-climate-stop]').onclick();
+ assert.equal(demo.climate,false);
+ assert.equal(demo.cars[0].departure,'07:42:00');
  await nodes.get('[data-plan-cancel]').onclick();
  assert.equal(demo.cars[0].departure,null);
  demo.change('vehicle',demo.cars[1].name);refresh();

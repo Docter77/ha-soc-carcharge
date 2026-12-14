@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {Demo} from '../frontend/scc-demo-model.mjs';
-import {departureAction,sendDeparture,climateAction,startClimate,controlKeys,controlsFor,sendControl} from '../frontend/carcharge-live-model-v8.mjs';
+import {departureAction,sendDeparture,climateAction,startClimate,stopClimate,controlKeys,controlsFor,sendControl} from '../frontend/carcharge-live-model-v9.mjs';
 test('climate button binds to the displayed car independently of grid support',async()=>{
  for(const site of ['away','local','unplugged'])for(const car of [0,1,2])for(const grid of [true,false]){
   const d=new Demo();d.change('vehicle',d.cars[car].name);d.setSite(site);d.change('preheat_grid',grid);
@@ -12,6 +12,29 @@ test('climate button binds to the displayed car independently of grid support',a
   await startClimate(ctx(),action);assert.ok(d.climate);assert.equal(Boolean(d.override),grid);
   assert.throws(()=>startClimate(ctx(),action));assert.equal(climateAction(ctx()).status,'active');
  }
+});
+test('climate stop rejects stale, ambiguous, inactive and disconnected controls',async()=>{
+ const d=new Demo(),ctx=()=>d.context(()=>{});
+ const inactive=climateAction(ctx(),true);
+ assert.throws(()=>stopClimate(ctx(),inactive));
+ d.setClimate(true);
+ const stop=climateAction(ctx(),true);
+ for(const key of ['profile','entity','entryId'])assert.throws(()=>stopClimate(ctx(),{...stop,[key]:'wrong'}));
+ const dup=ctx();
+ dup.registry.push(dup.registry.find(r=>r.entity_id===stop.entity));
+ assert.throws(()=>stopClimate(dup,stop));
+ const missing=ctx();missing.hass.states[stop.entity].state='unavailable';
+ assert.throws(()=>stopClimate(missing,stop));
+ const unplugged=ctx();unplugged.attrs.control_status.telemetry.connected=false;
+ assert.throws(()=>stopClimate(unplugged,stop));
+ assert.equal(d.climate,true);
+ await stopClimate(ctx(),stop);
+ assert.equal(d.climate,false);
+ assert.throws(()=>stopClimate(ctx(),stop));
+ d.change('vehicle',d.cars[1].name);d.setClimate(true);
+ assert.throws(()=>stopClimate(ctx(),stop));assert.equal(d.climate,true);
+ await stopClimate(ctx(),climateAction(ctx(),true));
+ assert.equal(d.climate,false);
 });
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 

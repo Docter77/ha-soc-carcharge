@@ -10,6 +10,9 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = "carcharge_observer"
 ASSETS = (
+    'carcharge-debug-card-v29.js',
+    'carcharge-live-ui-v16.mjs',
+    'carcharge-live-model-v9.mjs',
     'carcharge-debug-card-v28.js',
     'carcharge-live-ui-v15.mjs',
     'carcharge-live-model-v8.mjs',

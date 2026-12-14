@@ -1,6 +1,6 @@
 # SCC — SOC CarCharge
 
-**BETA 0.0.8b10 · experimental · physical charger acceptance still pending.**
+**BETA 0.0.8b11 · experimental · physical charger acceptance still pending.**
 
 ## Live use and saved settings
 
@@ -16,13 +16,13 @@ The slider starts at the SCC minimum current (`min_current_a`, default 6 A). For
 
 To make 6 A selectable on a compatible charger, wait for the SCC session to end, then set the SCC minimum to 6 A in the integration options. Check that the dashboard slider starts at 6 A. This setting also defines the minimum used for preconditioning and AUTO minimum-current operation.
 
-### Dashboard v28
+### Dashboard v29
 
 The public demo renders the same control component as this dashboard with synthetic inputs. When updating the dashboard, change the import in frontend/scc-demo.mjs and its simulated control bindings together. The demo-sync test checks the actual card import, bundled bytes, version, controls and behavior. The virtual power plant does not connect to Home Assistant.
 
 In manual mode the PV status reads **MAN**. In AUTO it shows the PV command (ON, HOLD or OFF). Missing measurements remain visible in Diagnostics and Fast/Slow continue to update in either mode.
 
-Use the module `/carcharge_observer_static/carcharge-debug-card-v28.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
+Use the module `/carcharge_observer_static/carcharge-debug-card-v29.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
 
 The dashboard uses SCC Fast/Slow whenever available. For older backends that omit both when PV is incomplete, it filters the live grid, charger and storage readings independently, including while idle. The first sample seeds both filters. A negative value represents a deficit. Browser calculations have no effect on charging.
 
@@ -147,6 +147,8 @@ MAN with a configured storage discharge limit uses the battery floor to restrict
 
 ### Start vehicle climate
 **PreCond → Sofort** sends one request to the confirmed local vehicle. Require a site-qualified plug sensor and fresh off/on climate status. For MBAPI2020 SCC matches the native immediate start button by device, vehicle identifier and integration entry. For other providers select the climate start button of the same device in the profile. The separate grid switch permits minimum charging on a new climate cycle. With grid support disabled the car may consume its own battery. Stopping charging does not stop the vehicle climate. Observation has no vehicle commands.
+
+**Klima stoppen** ends active preconditioning on the confirmed local Mercedes. The button next to **Sofort** becomes available when the car reports active climate and its native stop button is available. SCC checks the vehicle and plug again on press. The command leaves the departure plan in place. Once the car reports climate off, temporary charging support ends and an independent charging session follows its own policy. The main **STOP** controls charging separately.
 
 ### PreCond by departure time
 
