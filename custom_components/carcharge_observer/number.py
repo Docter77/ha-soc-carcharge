@@ -1,4 +1,6 @@
 from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.exceptions import HomeAssistantError
+from . import departure
 from .controls import ControlEntity
 from .core.preferences import current_limit
 
@@ -16,6 +18,47 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 ("current_delay", "Strom Wartezeit", 0, 300, 1, "s"),
             )
         )
+
+        settings = entry.runtime_data.settings
+        if settings.get("control_enabled"):
+            async_add_entities(ClimateMinutes(entry, p) for p in settings["vehicle_profiles"]
+                               if departure.binding(hass, p))
+
+
+class ClimateMinutes(ControlEntity, NumberEntity):
+    """Default for the next explicit appointment. Never changes an armed timer."""
+
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 5
+    _attr_native_max_value = 30
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "min"
+
+    def __init__(self, entry, profile):
+        self.pid = profile["id"]
+        super().__init__(entry, "climate_minutes_" + self.pid, "PreCond Dauer " + profile["name"])
+
+    @property
+    def native_value(self):
+        return self.coordinator.climate_minutes.get(self.pid, 10)
+
+    @property
+    def extra_state_attributes(self):
+        return {"profile_id": self.pid}
+
+    async def async_set_native_value(self, value):
+        if not (5 <= value <= 30 and value == int(value)):
+            raise HomeAssistantError("Bitte 5 bis 30 ganze Minuten wählen.")
+        rt = self.coordinator
+        async with rt.lock:
+            previous = rt.climate_minutes
+            rt.climate_minutes = previous | {self.pid: int(value)}
+            try:
+                await rt.save()
+            except Exception:
+                rt.climate_minutes = previous
+                raise
+            self.async_write_ha_state()
 
 
 class ControlNumber(ControlEntity, NumberEntity):

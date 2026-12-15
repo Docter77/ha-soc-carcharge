@@ -1,3 +1,11 @@
+# 0.0.8b13 — Local HA preconditioning timer
+
+Choose a single departure with weekday, date and lead time. Home Assistant uses the native immediate climate buttons. The default is 10 minutes, adjustable from 5 to 30 per vehicle. The card shows the planned start and departure. Automatic stop requires confirmation of the same cycle.
+
+Update the existing resource to `/carcharge_observer_static/carcharge-debug-card-v31.js`. Check the vehicle app before recreating old appointments. Existing vehicle schedules stay untouched. HA must be online and the same plugged-in vehicle must be identifiable at the site. No missed starts or legacy commands are replayed.
+
+Beta tested with simulated commands only.
+
 # 0.0.8b12 — Weekday and date for one-off departures
 
 - Card v30 shows a weekday and calendar date for a single departure. Past clock times default to tomorrow. HA queues later dates until the requested clock time is unambiguous. Mercedes chooses when to start preconditioning.

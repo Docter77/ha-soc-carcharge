@@ -1,4 +1,4 @@
-"""One-off Mercedes departure. No charger or immediate climate commands."""
+"""Read-only checks for conflicting Mercedes vehicle schedules."""
 
 from datetime import time as clock
 import re
@@ -10,7 +10,6 @@ from homeassistant.helpers import entity_registry as er
 from .mapping import build_snapshot, timestamp
 
 DOMAIN = "mbapi2020"
-SERVICE = "preconditioning_configure"
 
 
 def binding(hass, profile):
@@ -37,7 +36,7 @@ def binding(hass, profile):
 
 
 def read_plan(hass, link):
-    if not link or not hass.services.has_service(DOMAIN, SERVICE):
+    if not link:
         return "unknown", None
     _, mode_id, time_id = link
     mode = hass.states.get(mode_id)
@@ -61,7 +60,7 @@ def read_plan(hass, link):
 
 
 def check_plan(rt, profile_id):
-    """Use the departure service directly, independently of the immediate-start button."""
+    """Verify the vehicle and protect existing manufacturer schedules."""
     from .button import _check
 
     snapshot, _, _ = build_snapshot(rt.hass.states, rt.settings, rt.policy, time.time())
@@ -81,24 +80,3 @@ def check_plan(rt, profile_id):
     if not link or mode not in ("off", "planned"):
         raise HomeAssistantError("Fahrzeugplan geschützt oder Abfahrtsmodus unbekannt.")
     return link, mode
-
-
-async def request(rt, profile_id, value, context, *, expected_link=None, require_off=False):
-    if rt.lock.locked() or getattr(rt, "climate_busy", False) or time.monotonic() < getattr(rt, "climate_until", 0):
-        raise HomeAssistantError("Bitte die Klimarückmeldung abwarten.")
-    link, mode = check_plan(rt, profile_id)
-    if (expected_link and link != expected_link) or (require_off and mode != "off"):
-        raise HomeAssistantError("Fahrzeug oder Plan hat sich geändert.")
-    if value is None and mode != "planned":
-        raise HomeAssistantError("Keine bestätigte Einzelabfahrt zum Löschen.")
-    if value is not None and (value.second or value.microsecond or value.tzinfo):
-        raise HomeAssistantError("Abfahrtszeit in ganzen Minuten angeben.")
-    data = {"vin": link[0], "departure_time_mode": int(value is not None)}
-    if value is not None:
-        data["departure_time"] = value.hour * 60 + value.minute
-    rt.climate_busy = True
-    rt.climate_until = time.monotonic() + 15
-    try:
-        await rt.hass.services.async_call(DOMAIN, SERVICE, data, blocking=True, context=context)
-    finally:
-        rt.climate_busy = False

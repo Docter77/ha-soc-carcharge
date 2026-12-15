@@ -1,6 +1,6 @@
 # SCC — SOC CarCharge
 
-**BETA 0.0.8b12 · experimental · physical charger acceptance still pending.**
+**BETA 0.0.8b13 · experimental · physical charger acceptance still pending.**
 
 ## Live use and saved settings
 
@@ -22,7 +22,7 @@ The public demo renders the same control component as this dashboard with synthe
 
 In manual mode the PV status reads **MAN**. In AUTO it shows the PV command (ON, HOLD or OFF). Missing measurements remain visible in Diagnostics and Fast/Slow continue to update in either mode.
 
-Use the module `/carcharge_observer_static/carcharge-debug-card-v30.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
+Use the module `/carcharge_observer_static/carcharge-debug-card-v31.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
 
 The dashboard uses SCC Fast/Slow whenever available. For older backends that omit both when PV is incomplete, it filters the live grid, charger and storage readings independently, including while idle. The first sample seeds both filters. A negative value represents a deficit. Browser calculations have no effect on charging.
 
@@ -152,17 +152,10 @@ MAN with a configured storage discharge limit uses the battery floor to restrict
 
 ### PreCond by departure time
 
-If planning reports “Given VIN/FIN is not managed by any coordinator”, upgrade to 0.0.8b10 or later. SCC preserves the original sensor IDs and sends the uppercase VIN required by MBAPI2020. Check the vehicle’s reported plan before retrying. If the error persists, verify that the vehicle belongs to the configured account and is enabled in the integration options.
+Use **PreCond → Abfahrt** on card v31. Choose a weekday, date, departure time and lead time, then press **Planen**. The default is 10 minutes per vehicle, adjustable from 5 to 30 minutes. For a 00:05 departure with a 10-minute lead, Home Assistant requests **Sofort** at 23:55 the previous evening. It requests a climate stop at 00:05 only for the same confirmed cycle. **Ändern** replaces the appointment. **Löschen** cancels a pending local appointment. Use **Klima stoppen** to end active climate.
 
-Choose **Abfahrt**, a weekday with its date, and a time. Press **Planen** once. The date list covers today through the same weekday next week, using the Home Assistant site’s calendar. An earlier time defaults to tomorrow. The vehicle and site should share a time zone. Invalid or ambiguous times during clock changes are rejected. This is a one-off departure. Existing weekly profiles stay protected.
+**In HA geplant** shows the local start and departure. **Klimastart angefordert** means that HA is waiting for the car. **Klima läuft** requires vehicle feedback. A rejected or unconfirmed command is never repeated. If feedback is missing, check the Mercedes app. The main **STOP** controls the charger. Grid support remains opt-in and follows the actual climate signal.
 
-Mercedes receives only a clock time in single-departure mode. SCC sends it as soon as the requested date is the next occurrence of that clock time. Until then, HA stores the pending date per vehicle across restarts. A closed browser is fine. HA must be running and the same vehicle must be connected at the site for handoff. A failed or previously sent request is never replayed automatically. Mercedes determines the climate start.
+HA must be running at both times. Close the browser if desired. The car must be plugged in, uniquely identified at this site and reachable. SCC requires the same MBAPI2020 device and account for climate status, both native buttons, departure mode and departure time. Active or ambiguous manufacturer schedules block scheduling and automatic start. SCC leaves vehicle schedules untouched. It skips a pre-existing climate cycle and refrains from an automatic stop if the vehicle or cycle can no longer be verified.
 
-- **Vorgemerkt in HA** means the date is pending locally. **Vormerkung löschen** removes just that local request.
-- **Gesendet** means the service returned. After two minutes without matching feedback, check **Nicht bestätigt** in the Mercedes app.
-- **Uhrzeit bestätigt** means the vehicle reports an active single departure at the requested time. The weekday is still the requested date. **Von Mercedes bestätigt** requires a matching timestamp from the car. **Abfahrt aktiv** shows a vehicle-reported time without an established date.
-- **Ändern** and **Löschen** apply to a pending request or a reported single departure. Clear an existing vehicle plan before queuing a later date. A saved time in mode 0 is inactive.
-
-Card v30 uses the native SCC datetime entity. The original time entity remains available to integrations that supply only the next clock time. A valid Mercedes off report can be up to 15 minutes old when scheduling. The immediate start, stop and wallbox policies retain their separate checks.
-
-SCC checks the same site, plug, vehicle identity and inactive climate as for an immediate start. It uses the departure and mode sensors from that same Mercedes device and config entry. Direct writes to the SCC departure time entity also request a vehicle schedule. Changing a plan does not start the wallbox. Grid support remains a separate opt-in based on actual climate feedback. A plan saved in the car can run even when disconnected later. Wallbox Stop does not delete the car's plan.
+Choose today through the same weekday next week in the HA time zone. Leave the full lead time before departure. Clock-change gaps and ambiguous local departure times are rejected. The SCC time entity schedules the next occurrence. The datetime entity accepts a date. The number entity stores the lead for the next save. A saved appointment keeps its original lead until explicitly changed. A restart preserves future appointments and skips missed starts. Recreate any pending appointments from older versions after checking the car. No previous manufacturer requests are imported.

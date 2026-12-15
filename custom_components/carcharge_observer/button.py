@@ -7,7 +7,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from .controls import ControlEntity
-from .departure import binding, request
+from .departure import binding
 from .mapping import build_snapshot, state, timestamp
 
 
@@ -207,7 +207,6 @@ class CancelDeparture(ControlEntity, ButtonEntity):
 
     async def async_press(self):
         planner = getattr(self.coordinator, "departures", {}).get(self.profile_id)
-        if planner:
-            await planner.cancel_plan(self._context)
-        else:
-            await request(self.coordinator, self.profile_id, None, self._context)
+        if not planner:
+            raise HomeAssistantError("Lokale Planung nicht verfügbar.")
+        await planner.cancel_plan()

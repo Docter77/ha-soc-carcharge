@@ -1,4 +1,4 @@
-"""One dated departure per local Mercedes, with an at-most-once handoff."""
+"""One local, one-shot preconditioning appointment per connected Mercedes."""
 
 import asyncio
 from datetime import datetime, timedelta, timezone
@@ -8,13 +8,20 @@ import time
 from homeassistant.components.datetime import DateTimeEntity
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import departure
+from . import button, departure
 from .controls import ControlEntity
+from .mapping import build_snapshot
 from .settings import DOMAIN
+
+LIVE = {"starting", "running", "stopping"}
 
 
 def local_now():
@@ -22,7 +29,6 @@ def local_now():
 
 
 def next_clock(now, value):
-    """The Mercedes single-departure command accepts only minutes after midnight."""
     today = datetime.combine(now.date(), value, now.tzinfo)
     return today if today > now else today + timedelta(days=1)
 
@@ -53,14 +59,15 @@ class DatedDeparture(ControlEntity, DateTimeEntity):
         self.pid = profile["id"]
         self.guard = asyncio.Lock()
         self.record = {}
-        self.store = Store(entry.runtime_data.hass, 1, f"{DOMAIN}.departure.{entry.entry_id}.{self.pid}")
+        self.cancel_timer = None
+        # Separate namespace: old manufacturer requests must never turn into local starts.
+        self.store = Store(entry.runtime_data.hass, 1, f"{DOMAIN}.local_climate.{entry.entry_id}.{self.pid}")
         super().__init__(entry, "dated_departure_" + self.pid, "PreCond Termin " + profile["name"])
 
     def _link(self):
         return departure.binding(self.hass, self.profile)
 
     def _key(self, link):
-        # A reconfigured vehicle or site must never inherit a pending command.
         item = er.async_get(self.hass).async_get(link[1])
         binding_id = (item.config_entry_id, item.device_id) if item else None
         return sha256(repr((link, binding_id, self.profile.get("identity_entity"), self.profile.get("identity_value"),
@@ -83,166 +90,223 @@ class DatedDeparture(ControlEntity, DateTimeEntity):
         self.record = await self.store.async_load() or {}
         link = self._link()
         if link:
-            self.async_on_remove(async_track_state_change_event(self.hass, list(link[1:]), self._changed))
-        self.async_on_remove(async_track_time_interval(self.hass, self._tick, timedelta(seconds=30)))
+            sources = [*link[1:], self.profile["preheat_entity"], self.profile["identity_entity"]]
+            self.async_on_remove(async_track_state_change_event(self.hass, sources, self._changed))
+        self.async_on_remove(async_track_time_interval(self.hass, self._tick, timedelta(seconds=15)))
+        self.async_on_remove(self._unschedule)
+        # No catch-up starts on boot. A running, confirmed cycle retains its stop deadline.
+        stage = self.record.get("stage")
+        if stage == "scheduled" and self.record["start"] <= local_now().timestamp():
+            await self._finish("missed", "Startzeit während Neustart verstrichen.")
+        elif stage == "starting":
+            await self._finish("failed", "Klimastart nach Neustart nicht eindeutig. Fahrzeug prüfen.")
+        else:
+            self._schedule()
+            self._notify_clock()
+
+    def _unschedule(self):
+        if self.cancel_timer:
+            self.cancel_timer()
+            self.cancel_timer = None
+
+    def _schedule(self):
+        self._unschedule()
+        stage = self.record.get("stage")
+        if stage in ("scheduled", "running"):
+            when = self.record["start" if stage == "scheduled" else "end"]
+            self.cancel_timer = async_track_point_in_utc_time(
+                self.hass, self._tick, datetime.fromtimestamp(when, timezone.utc))
 
     async def _changed(self, event):
-        self.async_write_ha_state()
+        if event.data["entity_id"] == self.profile["preheat_entity"] and self.record.get("stage") in LIVE:
+            await self._tick(None)
+        else:
+            self.async_write_ha_state()
 
     async def _save(self, record):
         await self.store.async_save(record)
         self.record = record
+        self._schedule()
         self.async_write_ha_state()
+        self._notify_clock()
 
-    def _target(self):
-        if not self.record.get("target"):
-            return None
-        return datetime.fromisoformat(self.record["target"]).replace(tzinfo=local_now().tzinfo)
+    def _notify_clock(self):
+        clock = getattr(self.coordinator, "departure_clocks", {}).get(self.pid)
+        if clock and clock.hass:
+            clock.async_write_ha_state()
 
-    def _view(self):
-        now = local_now()
-        link = self._link()
-        mode, value = departure.read_plan(self.hass, link)
-        stage = self.record.get("stage")
-        target = self._target()
-        if stage == "queued":
-            if target <= now:
-                return "expired", target
-            return "queued", target
-        if mode == "protected":
-            return "protected", None
-        if stage == "sending" and target and target > now:
-            return ("sending" if self.guard.locked() else "unconfirmed"), target
-        pending = stage == "sent" and target and target > now
-        if pending and (not value or value != target.time()):
-            return ("sent" if time.time() - self.record["sent_at"] < 120 else "unconfirmed"), target
-        if mode == "planned":
-            # Never turn yesterday's clock into a new confirmed date.
-            row = self._sensor(link, "nextdeparturetime")
-            if (row and not row.attributes.get("restored") and row.attributes.get("retrievalstatus") == "VALID"
-                    and 0 <= time.time() - row.last_reported.timestamp() <= 900):
-                reported = dt_util.parse_datetime(row.state)
-                if reported and reported.tzinfo:
-                    reported = dt_util.as_local(reported)
-                    if reported > now and reported.time() == value:
-                        if pending and reported.date() != target.date():
-                            return "mismatch", reported
-                        return "confirmed", reported
-            if pending and self.record.get("key") == self._key(link):
-                return "clock_confirmed", target
-            return "planned", None
-        if stage in ("failed", "expired"):
-            return stage, target
-        return mode, None
+    async def _finish(self, stage, detail=None):
+        await self._save({"stage": stage, "detail": detail})
+
+    def _local(self, key):
+        if key in self.record:
+            return datetime.fromtimestamp(self.record[key], local_now().tzinfo)
+        return None
 
     @property
     def native_value(self):
-        return self._view()[1]
+        return self._local("end")
+
+    def _check(self):
+        link, mode = departure.check_plan(self.coordinator, self.pid)
+        if mode != "off":
+            raise HomeAssistantError("Ein Mercedes-Fahrzeugplan ist bereits aktiv.")
+        data = self._sensor(link, "data_mode")
+        if data and data.state != "push":
+            raise HomeAssistantError("Mercedes-Live-Verbindung abwarten.")
+        if not all(button._target(self.hass, self.profile, stop=stop) for stop in (False, True)):
+            raise HomeAssistantError("Klimastart oder Klimastopp nicht verfügbar.")
+        return link
 
     @property
     def extra_state_attributes(self):
-        status, target = self._view()
-        link = self._link()
-        mode, clock = departure.read_plan(self.hass, link)
+        stage = self.record.get("stage", "off")
         reason = None
         try:
             self._check()
         except HomeAssistantError as exc:
             reason = str(exc)
-        return {"profile_id": self.pid, "departure_status": status, "blocked_reason": reason,
-                "local_now": local_now().isoformat(timespec="minutes")[:16],
-                "local_target": target.isoformat(timespec="minutes")[:16] if target else None,
-                "vehicle_time": clock.strftime("%H:%M") if clock else None,
-                "vehicle_mode": mode, "detail": self.record.get("detail") if status == "failed" else None}
-
-    def _check(self):
-        link, mode = departure.check_plan(self.coordinator, self.pid)
-        data = self._sensor(link, "data_mode")
-        if data and data.state == "pull":
-            raise HomeAssistantError("Mercedes ist im Abrufmodus. Bitte auf Live-Verbindung warten.")
-        return link, mode
+        target, start = self.native_value, self._local("start")
+        mode, _ = departure.read_plan(self.hass, self._link())
+        return {"profile_id": self.pid, "departure_status": stage, "blocked_reason": reason,
+                "scheduler": "home_assistant", "vehicle_mode": mode, "detail": self.record.get("detail"),
+                "local_now": local_now().strftime("%Y-%m-%dT%H:%M"),
+                "local_target": target.strftime("%Y-%m-%dT%H:%M") if target else None,
+                "local_start": start.strftime("%Y-%m-%dT%H:%M") if start else None,
+                "duration_min": self.record.get("minutes", self.coordinator.climate_minutes.get(self.pid, 10))}
 
     async def async_set_value(self, value):
         target = dt_util.as_local(value)
-        if self.guard.locked():
-            raise HomeAssistantError("Auftrag in Bearbeitung.")
         async with self.guard:
+            if self.record.get("stage") in LIVE:
+                raise HomeAssistantError("Klimatisierung zuerst beenden.")
             now = local_now()
             validate_date(now, target)
-            link, mode = self._check()
-            if self._view()[0] == "sent":
-                raise HomeAssistantError("Der Auftrag wartet auf die Mercedes-Rückmeldung.")
-            if target != next_clock(now, target.time()) or (target.date() != now.date()
-                    and (target.hour, target.minute) == (now.hour, now.minute)):
-                if mode != "off":
-                    raise HomeAssistantError("Vor dem Vormerken zuerst die aktive Einzelabfahrt löschen.")
-                await self._save({"stage": "queued", "target": target.replace(tzinfo=None).isoformat(),
-                                  "key": self._key(link)})
-                return
-            await self._send(target, link, self._context)
+            minutes = self.coordinator.climate_minutes.get(self.pid, 10)
+            start = target.timestamp() - minutes * 60  # elapsed minutes, including across DST
+            if start <= now.timestamp():
+                raise HomeAssistantError("Startzeit liegt bereits zurück. Kürzere Dauer oder spätere Abfahrt wählen.")
+            link = self._check()
+            await self._save({"stage": "scheduled", "start": start, "end": target.timestamp(),
+                              "minutes": minutes, "key": self._key(link)})
 
-    async def _send(self, target, link, context, *, queued=False):
+    async def set_clock(self, value):
+        if value.second or value.microsecond or value.tzinfo:
+            raise HomeAssistantError("Abfahrt in ganzen Minuten angeben.")
+        await self.async_set_value(next_clock(local_now(), value))
+
+    async def cancel_plan(self):
+        async with self.guard:
+            if self.record.get("stage") in LIVE:
+                raise HomeAssistantError("Bitte Klima stoppen verwenden.")
+            await self._save({})
+
+    def _climate(self):
+        row = self.hass.states.get(self.profile["preheat_entity"])
+        if (row and not row.attributes.get("restored") and row.state in ("off", "on")
+                and row.attributes.get("retrievalstatus", "VALID") == "VALID"
+                and 0 <= time.time() - row.last_reported.timestamp() <= 120):
+            return row
+        return None
+
+    def _button(self, stop):
         rt = self.coordinator
-        # Commit before transport. Even a crash after a timeout cannot cause a replay.
-        record = {"stage": "sending", "target": target.replace(tzinfo=None).isoformat(),
-                  "key": self._key(link), "sent_at": time.time()}
-        await self._save(record)
+        link = self._link()
+        if not link or self.record["key"] != self._key(link) or rt.closed:
+            return None
+        if not stop:
+            self._check()
+        now = time.time()
+        snapshot, _, _ = build_snapshot(self.hass.states, rt.settings, rt.policy, now)
+        status, target = button._check(rt, self.pid, now, snapshot.charger, stop=stop)
+        return target if status == ("active" if stop else "ready") else None
+
+    def _press_stamp(self, stop=False):
+        name = button._target(self.hass, self.profile, stop=stop)
+        row = self.hass.states.get(name) if name else None
+        return row.state if row else None
+
+    def _same_cycle(self, row):
+        return (self._press_stamp() == self.record.get("press")
+                and self._press_stamp(True) == self.record.get("stop_stamp")
+                and row.state == "on"
+                and (row.last_changed.timestamp() == self.record.get("changed")
+                     or (self.record.get("signal_stamp") and
+                         row.attributes.get("timestamp") == self.record["signal_stamp"])))
+
+    async def _press(self, stop, now):
+        rt = self.coordinator
+        if (rt.lock.locked() or getattr(rt, "climate_busy", False)
+                or (not stop and time.monotonic() < getattr(rt, "climate_until", 0))):
+            return
         try:
-            now = local_now()
-            if target <= now or next_clock(now, target.time()) != target:
-                raise HomeAssistantError("Abfahrtszeit nicht mehr gültig.")
-            await departure.request(rt, self.pid, target.time(), context, expected_link=link, require_off=queued)
-        except Exception as exc:
-            detail = str(exc) if type(exc) is HomeAssistantError else "Mercedes-Auftrag prüfen."
-            await self._save(record | {"stage": "failed", "detail": detail})
-            raise
-        await self._save(record | {"stage": "sent", "sent_at": time.time()})
+            target = self._button(stop)
+        except HomeAssistantError:
+            target = None
+        if not target:
+            return
+        # Persist intent before transport. No retries on timeout, error or restart.
+        rt.climate_busy = True
+        try:
+            await self._save(self.record | {"stage": "stopping" if stop else "starting", "requested": now})
+            row = self._climate()
+            if (not row or self._button(stop) != target or rt.lock.locked()
+                    or (stop and not self._same_cycle(row))
+                    or (not stop and (row.state != "off" or local_now().timestamp() >= self.record["end"]))):
+                await self._finish("failed", "Fahrzeug oder Anschluss hat sich geändert.")
+                return
+            previous = self._press_stamp()
+            stop_stamp = self._press_stamp(True)
+            rt.climate_until = time.monotonic() + 15
+            sent_at = time.time()
+            await self.hass.services.async_call("button", "press", {"entity_id": target}, blocking=True)
+            if not stop:
+                stamp = self._press_stamp()
+                if not stamp or stamp in ("unknown", "unavailable") or stamp == previous:
+                    await self._finish("failed", "Starttaste ohne Bestätigung. Fahrzeug prüfen.")
+                    return
+                await self._save(self.record | {"press": stamp, "stop_stamp": stop_stamp, "after": sent_at})
+        except Exception:
+            await self._finish("failed", "Mercedes-Klimabefehl fehlgeschlagen. Fahrzeug prüfen.")
+        finally:
+            rt.climate_busy = False
 
     async def _tick(self, _now):
-        if self.coordinator.closed or self.guard.locked():
+        rt = self.coordinator
+        if rt.closed or self.guard.locked():
             return
         async with self.guard:
-            if self.record.get("stage") != "queued":
-                self.async_write_ha_state()
-                return
-            target, now = self._target(), local_now()
-            if target <= now:
-                await self._save(self.record | {"stage": "expired"})
-                return
-            if (next_clock(now, target.time()) != target or (target.date() != now.date()
-                    and (target.hour, target.minute) == (now.hour, now.minute))):
-                self.async_write_ha_state()
-                return
-            rt = self.coordinator
-            current_mode, _ = departure.read_plan(self.hass, self._link())
-            if current_mode in ("planned", "protected"):
-                await self._save(self.record | {"stage": "failed", "detail": "Fahrzeugplan geändert."})
-                return
-            if rt.lock.locked() or getattr(rt, "climate_busy", False) or time.monotonic() < getattr(rt, "climate_until", 0):
-                return
-            try:
-                link, mode = self._check()
-            except HomeAssistantError:
-                # No service has been called. Wait for fresh, unambiguous local feedback.
-                self.async_write_ha_state()
-                return
-            if mode != "off" or self.record["key"] != self._key(link):
-                await self._save(self.record | {"stage": "failed", "detail": "Fahrzeug oder Plan geändert."})
-                return
-            try:
-                await self._send(target, link, None, queued=True)
-            except HomeAssistantError:
-                return  # Failed transport is recorded and never retried.
-
-    async def set_clock(self, value, context):
-        async with self.guard:
-            if self.record.get("stage") == "queued":
-                raise HomeAssistantError("Vorgemerkte Abfahrt zuerst löschen.")
-            await departure.request(self.coordinator, self.pid, value, context)
-            await self._save({})
-
-    async def cancel_plan(self, context):
-        async with self.guard:
-            if self.record.get("stage") != "queued" and self._view()[0] != "expired":
-                await departure.request(self.coordinator, self.pid, None, context)
-            await self._save({})
+            stage = self.record.get("stage")
+            now = local_now().timestamp()
+            row = self._climate()
+            if stage == "scheduled" and now >= self.record["start"]:
+                if now >= min(self.record["end"], self.record["start"] + 60):
+                    await self._finish("missed", "Keine eindeutige Startfreigabe. Kein Start nachgeholt.")
+                elif row and row.state == "on":
+                    await self._finish("skipped", "Klimatisierung läuft bereits. Kein automatischer Stopp.")
+                elif row:
+                    await self._press(False, now)
+            elif stage == "starting":
+                if (self._press_stamp() != self.record.get("press")
+                        or self._press_stamp(True) != self.record.get("stop_stamp")):
+                    await self._finish("skipped", "Start nicht mehr eindeutig zugeordnet.")
+                elif row and row.state == "on" and row.last_changed.timestamp() > self.record["after"] and now < self.record["requested"] + 120:
+                    await self._save(self.record | {"stage": "running", "changed": row.last_changed.timestamp(),
+                                                    "signal_stamp": row.attributes.get("timestamp")})
+                elif now >= self.record["requested"] + 120:
+                    await self._finish("failed", "Klimastart nicht bestätigt. Fahrzeug prüfen.")
+            elif stage == "running":
+                if row and row.state == "off":
+                    await self._finish("done")
+                elif row and not self._same_cycle(row):
+                    await self._finish("skipped", "Klimatisierung wurde extern übernommen.")
+                elif now >= self.record["end"] + 90:
+                    await self._finish("failed", "Klimastopp nicht möglich. Fahrzeug prüfen.")
+                elif row and now >= self.record["end"]:
+                    await self._press(True, now)
+            elif stage == "stopping":
+                if row and row.state == "off":
+                    await self._finish("done")
+                elif now >= self.record["requested"] + 90:
+                    await self._finish("failed", "Klimastopp nicht bestätigt. Fahrzeug prüfen.")
+            self.async_write_ha_state()

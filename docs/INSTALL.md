@@ -1,11 +1,11 @@
 # Install and commission SCC
 
-**0.0.8b12 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
+**0.0.8b13 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
 
 ## Install through HACS
 
 1. Add `https://github.com/Docter77/ha-soc-carcharge` in HACS → Custom repositories, type Integration. No catalog inclusion is claimed.
-2. Enable beta/pre-release versions in HACS and download `v0.0.8b12`. Restart Home Assistant yourself if required; SCC never restarts it.
+2. Enable beta/pre-release versions in HACS and download `v0.0.8b13`. Restart Home Assistant yourself if required; SCC never restarts it.
 3. Settings → Devices & services → Add integration → **SCC – SOC CarCharge**. The stable technical domain remains `carcharge_observer`.
 4. Choose existing measurement entities using [Measurements](INPUTS.md). Select go-e snapshots or generic feedback. Confirm units, signs and feedback meanings.
 5. Choose house-battery SOC curves or simple surplus. Enter actual inverter and current limits, including one-/three-phase limits. For a 22 kW charger, 32 A is valid only when charger, cable and installation all permit it; setup does not infer that from the charger name.
@@ -34,7 +34,7 @@ Generic output entities must actually control the selected charger, with separat
 
 HACS bundles the assets. After loading the integration, add this module in dashboard resources:
 
-`/carcharge_observer_static/carcharge-debug-card-v30.js`
+`/carcharge_observer_static/carcharge-debug-card-v31.js`
 
 Add a manual card:
 
@@ -78,4 +78,10 @@ Select **Klima stoppen** next to **Sofort** when the connected Mercedes reports 
 
 ### Schedule one departure
 
-In **Abfahrt** select the weekday with its date and the local time, then press **Planen**. HA holds a future appointment until its time next occurs on the selected date. It checks the connected vehicle again before submitting. Check the feedback beside the button. A local reservation or a sent request alone is no confirmation from the vehicle. Existing weekly profiles remain untouched.
+Use **PreCond → Abfahrt** on card v31. Choose a weekday, date, departure time and lead time, then press **Planen**. The default is 10 minutes per vehicle, adjustable from 5 to 30 minutes. For a 00:05 departure with a 10-minute lead, Home Assistant requests **Sofort** at 23:55 the previous evening. It requests a climate stop at 00:05 only for the same confirmed cycle. **Ändern** replaces the appointment. **Löschen** cancels a pending local appointment. Use **Klima stoppen** to end active climate.
+
+**In HA geplant** shows the local start and departure. **Klimastart angefordert** means that HA is waiting for the car. **Klima läuft** requires vehicle feedback. A rejected or unconfirmed command is never repeated. If feedback is missing, check the Mercedes app. The main **STOP** controls the charger. Grid support remains opt-in and follows the actual climate signal.
+
+HA must be running at both times. Close the browser if desired. The car must be plugged in, uniquely identified at this site and reachable. SCC requires the same MBAPI2020 device and account for climate status, both native buttons, departure mode and departure time. Active or ambiguous manufacturer schedules block scheduling and automatic start. SCC leaves vehicle schedules untouched. It skips a pre-existing climate cycle and refrains from an automatic stop if the vehicle or cycle can no longer be verified.
+
+Choose today through the same weekday next week in the HA time zone. Leave the full lead time before departure. Clock-change gaps and ambiguous local departure times are rejected. The SCC time entity schedules the next occurrence. The datetime entity accepts a date. The number entity stores the lead for the next save. A saved appointment keeps its original lead until explicitly changed. A restart preserves future appointments and skips missed starts. Recreate any pending appointments from older versions after checking the car. No previous manufacturer requests are imported.

@@ -46,6 +46,7 @@ class ActiveRuntime(DataUpdateCoordinator):
         self.vehicle_lock = None
         self.battery_limit = BatteryLimit(self)
         self.sun_unsubscribers = []
+        self.climate_minutes = {}
         self.preferences_loaded = False
         self.battery_waiting = False
         self.waiting_reason = None
@@ -58,6 +59,9 @@ class ActiveRuntime(DataUpdateCoordinator):
 
     async def initialize(self):
         saved = await self.store.async_load() or {}
+        durations = saved.get("climate_minutes")
+        if isinstance(durations, dict):
+            self.climate_minutes = {k: v for k, v in durations.items() if isinstance(v, int) and 5 <= v <= 30}
         self.prefs, self.vehicle_targets = load_preferences(self.settings, saved)
         self.battery_limit = BatteryLimit(self, saved.get("battery_limit"))
         self.preheat = Preheat(self, saved.get("preheat"))
@@ -172,6 +176,7 @@ class ActiveRuntime(DataUpdateCoordinator):
 
     async def save(self):
         await self.store.async_save({
+            "climate_minutes": self.climate_minutes,
             "prefs": self.prefs, "vehicle_targets": self.vehicle_targets, "journal": self.recovery_journal or self.gate.journal(),
             "battery_limit": self.battery_limit.lease,
             "preheat": self.preheat.journal(),

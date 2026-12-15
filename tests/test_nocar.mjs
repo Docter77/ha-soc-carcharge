@@ -5,7 +5,7 @@ globalThis.customElements = {get:()=>true};
 globalThis.HTMLElement = class {
  attachShadow(){this.shadowRoot={querySelectorAll:()=>[],querySelector:()=>null};}
 };
-const {SCCLiveControl}=await import('../frontend/carcharge-live-ui-v17.mjs');
+const {SCCLiveControl}=await import('../frontend/carcharge-live-ui-v18.mjs');
 test('Cable feedback overrides saved vehicle and image without changing preferences',()=>{
  const demo=new Demo(), control=new SCCLiveControl();
  demo.localNow='2026-12-15T21:15';
@@ -51,6 +51,7 @@ test('departure picker sends only on explicit confirmation and clears on car swi
  assert.match(control.shadowRoot.innerHTML,/>Sofort</);
  nodes.get('[data-plan-toggle]').onclick();
  assert.match(control.shadowRoot.innerHTML,/type="time"/);
+ assert.match(control.shadowRoot.innerHTML,/data-plan-duration/);
  const input=nodes.get('[data-departure]');
  input.value='07:42';input.oninput();refresh();
  assert.equal(demo.cars[0].departure,undefined);
@@ -62,7 +63,7 @@ test('departure picker sends only on explicit confirmation and clears on car swi
  assert.equal(demo.cars[0].departure,'07:42:00');
  assert.match(control.shadowRoot.innerHTML,/Abfahrt · 07:42/);
  assert.equal(demo.cars[0].when,'2026-12-18T07:42');
- assert.match(control.shadowRoot.innerHTML,/Von Mercedes bestätigt · Fr 18.12. 07:42 Uhr/);
+ assert.match(control.shadowRoot.innerHTML,/In HA geplant · Start Fr 18.12. 07:32 → Abfahrt Fr 18.12. 07:42 Uhr · 10 min/);
  assert.equal(demo.climate,false);
  assert.match(control.shadowRoot.innerHTML,/data-climate-stop disabled>Klima stoppen/);
  await nodes.get('[data-climate]').onclick();

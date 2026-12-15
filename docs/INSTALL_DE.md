@@ -1,9 +1,9 @@
 # SCC BETA installieren
 
-**Version 0.0.8b12 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
+**Version 0.0.8b13 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
 
 1. In HACS die benutzerdefinierten Repositorys öffnen. `https://github.com/Docter77/ha-soc-carcharge` hinzufügen, Kategorie **Integration**.
-2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b12** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
+2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b13** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
 3. Unter Einstellungen → Geräte & Dienste die Integration **SCC – SOC CarCharge** hinzufügen.
 4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
 5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
@@ -18,7 +18,7 @@
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
 
-`/carcharge_observer_static/carcharge-debug-card-v30.js`
+`/carcharge_observer_static/carcharge-debug-card-v31.js`
 
 Dann eine manuelle Karte hinzufügen:
 
@@ -64,15 +64,15 @@ Pro Fahrzeug sind ein eindeutiges standortbezogenes Stecksignal und eine aktuell
 
 ## PreCond für Mercedes
 
-- **Sofort** fordert die Vorklimatisierung für den eindeutig angeschlossenen Mercedes an.
-- **Abfahrt** öffnet die Auswahl von Wochentag, Datum und Uhrzeit. Der Kalender reicht von heute bis zum gleichen Wochentag der nächsten Woche. Eine frühere Uhrzeit wählt automatisch morgen vor. Mit **Planen** bestätigst du einen einmaligen Termin. Die Zeitzone des HA-Standorts sollte der Fahrzeugzeit entsprechen. Mercedes berechnet den Heizbeginn.
-- **Vorgemerkt in HA** bedeutet, dass HA den Termin bis zur Übertragung speichert, auch über einen Neustart. Das Auto muss zum Übertragen am Ladepunkt erkannt werden. Die Übertragung erfolgt, sobald die eingestellte Uhrzeit als Nächstes auf den gewählten Tag fällt. Beim Vormerken muss der bisherige Fahrzeugplan ausgeschaltet sein.
-- **Gesendet** wartet auf Rückmeldung. Nach zwei Minuten ohne Bestätigung erscheint **Nicht bestätigt**. Prüfe dann die Mercedes-App. SCC wiederholt keine fehlgeschlagenen Befehle.
-- **Uhrzeit bestätigt** bedeutet, dass Mercedes den passenden aktiven Modus und die Uhrzeit meldet. Bei **Von Mercedes bestätigt** liegt zusätzlich eine Datumsrückmeldung vor. **Abfahrt aktiv** zeigt die gemeldete Uhrzeit ohne gesichertes Datum.
-- Bei einer gemeldeten Einzelabfahrt erscheinen **Ändern** und **Löschen**. Wochenpläne bleiben geschützt. Eine alte Uhrzeit bei ausgeschaltetem Abfahrtsmodus wird ignoriert. Prüfe, ob das Auto die gewünschte Zeit zurückmeldet.
-- **PreCond aus dem Netz erlauben** gilt separat. Erst die bestätigte Vorklimatisierung kann die Mindeststromversorgung auslösen. Wallbox-STOP löscht keinen Fahrzeugplan.
+- **Sofort** startet die Klimatisierung des eindeutig angeschlossenen Mercedes.
+- Unter **Abfahrt** wählst du Wochentag, Datum, Uhrzeit und Vorlauf. HA merkt sich pro Auto 5 bis 30 Minuten, voreingestellt sind 10 Minuten. Erst **Planen** oder **Ändern** speichert einen einmaligen Termin. Bei Abfahrt um 00:05 Uhr löst HA um 23:55 Uhr am Vorabend den Sofortbefehl aus. Um 00:05 Uhr fordert HA den Klimastopp nur für den selbst gestarteten und bestätigten Vorgang an.
+- **In HA geplant** zeigt Start und Abfahrt. Nach **Klimastart angefordert** wartet HA auf die Fahrzeugmeldung. **Klima läuft** bestätigt den Start. Bei ausbleibender Bestätigung prüfe die Mercedes-App. SCC wiederholt keine fehlgeschlagenen Befehle.
+- **Löschen** entfernt einen geplanten HA-Termin. Für laufende Klimatisierung gibt es **Klima stoppen**. Eine bereits anderweitig gestartete Klimatisierung lässt SCC in Ruhe.
+- **PreCond aus dem Netz erlauben** versorgt das Auto bei gemeldeter Vorklimatisierung mit Mindeststrom. Der große **STOP** steuert die Wallbox.
 
-Voraussetzung ist MBAPI2020 mit dem Dienst `preconditioning_configure` und passenden Sensoren für Abfahrtsmodus und Uhrzeit. Der Anschluss an dieser Wallbox und der Klimastatus müssen eindeutig sein. Das Setzen der SCC-Zeitentität in HA sendet unmittelbar eine Planungsanforderung an Mercedes.
+HA muss zum Start und zur Abfahrt laufen. Der Browser darf geschlossen sein. Der Mercedes muss angeschlossen und am Standort eindeutig erkennbar sein. Beide Klimatasten, der Klimastatus sowie Abfahrtsmodus und Uhrzeit von MBAPI2020 müssen zum selben Fahrzeug und Konto gehören. Aktive oder unklare Fahrzeugpläne sperren die lokale Planung. SCC ändert keine Mercedes-Pläne. Bei unklarer Zuordnung kann auch ein automatischer Stopp entfallen.
+
+Der Kalender reicht von heute bis zum gleichen Wochentag der nächsten Woche in HA-Ortszeit. Die volle Vorlaufzeit muss noch verfügbar sein. HA behält künftige Termine nach einem Neustart und holt verpasste Starts nicht nach. Alte Aufträge werden nicht übernommen. Prüfe vor dem Neuplanen die Mercedes-App.
 
 ### Klimatisierung beenden
 

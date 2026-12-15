@@ -1,10 +1,12 @@
 import {ControlModel} from './carcharge-control-model-v2.mjs';
-import {controlKeys} from './carcharge-live-model-v10.mjs';
+import {controlKeys} from './carcharge-live-model-v11.mjs';
 
 // Adapter for the actual dashboard. No Home Assistant instance or network transport.
 export class Demo {
  constructor(){
   this.model=new ControlModel();
+  this.localNow=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+  this.elapsed=0;
   this.cars=[{name:'Orion',soc:40,target:80},{name:'Vega',soc:66,target:90},{name:'City · ohne Klima',soc:55,target:70}];
   this.car=0; this.site='local'; this.climate=false; this.override=null;
   this.prefs={preheat_grid:false,sun_mode_switch:false,battery_use:false,battery_soc_limit:30};
@@ -33,7 +35,11 @@ export class Demo {
  setClimate(on){
   if(on===this.climate)return;
   this.climate=on;
-  if(!on){this.finish();return;}
+  if(!on){
+   const car=this.cars[this.car];
+   if(car.stage==='running')this.completePlan(car,'done');
+   this.finish();return;
+  }
   if(!this.prefs.preheat_grid||!this.local||this.car===2||this.sim.phaseState.stage!=='steady')return;
   const s=this.sim, created=s.mode==='off';
   if(created&&!this.model.view().canStart)return;
@@ -50,10 +56,27 @@ export class Demo {
   if(this.override.created)this.model.stop();
   this.override=null; this.model._configure();this.gridPolicy();
  }
+ completePlan(car,stage){
+  Object.assign(car,{stage,when:null,departure:null,climateStart:null});
+ }
+ updateTimers(){
+  for(const car of this.cars){
+   if(!car.when)continue;
+   const here=this.local&&car===this.cars[this.car];
+   if(car.stage==='scheduled'&&this.localNow>=car.climateStart){
+    if(!here||this.climate){this.completePlan(car,'skipped');continue;}
+    car.stage='running';this.setClimate(true);
+   }
+   if(car.stage==='running'&&this.localNow>=car.when){
+    if(here)this.setClimate(false);
+    this.completePlan(car,here?'done':'skipped');
+   }
+  }
+ }
  advance(seconds){
   const s=this.sim;
   while(seconds>0){
-   const dt=Math.min(seconds,this.override?this.override.until-s.now:1800);
+   const dt=Math.min(seconds,this.override?this.override.until-s.now:1800,60-this.elapsed);
    // No archive export in this tab. The laboratory has a separate replay journal.
    if(s.events.length>400)s.events.length=0;
    this.gridPolicy();
@@ -61,6 +84,12 @@ export class Demo {
    s.apply({type:'step',seconds:dt});
    if(this.override)s.env.vehicle_soc=before; // simulated HVAC consumes incoming energy
    seconds-=dt;
+   this.elapsed+=dt;
+   if(this.elapsed>=60){
+    this.elapsed=0;
+    this.localNow=new Date(Date.parse(this.localNow+':00Z')+60000).toISOString().slice(0,16);
+    this.updateTimers();
+   }
    if(this.override&&s.now>=this.override.until)this.finish();
   }
  }
@@ -114,9 +143,12 @@ export class Demo {
    states[stop]={state:'unknown',attributes:{profile_id:String(this.car),climate_status:this.climate?'active':'idle'}};
    const dateId='datetime.dated_departure_'+this.car;
    registry.push({entity_id:dateId,unique_id:entryId+'_control_dated_departure_'+this.car,config_entry_id:entryId,platform:'carcharge_observer'});
-   const localNow=this.localNow||new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
-   states[dateId]={state:car.when||'unknown',attributes:{profile_id:String(this.car),local_now:localNow,local_target:car.when||null,
-    vehicle_mode:car.when?'planned':'off',departure_status:car.when?'confirmed':'off',blocked_reason:this.climate?'Klimatisierung läuft bereits.':null}};
+   const numberId='number.climate_minutes_'+this.car;
+   registry.push({entity_id:numberId,unique_id:entryId+'_control_climate_minutes_'+this.car,config_entry_id:entryId,platform:'carcharge_observer'});
+   states[numberId]={state:String(car.minutes??10),attributes:{profile_id:String(this.car)}};
+   states[dateId]={state:car.when||'unknown',attributes:{profile_id:String(this.car),local_now:this.localNow,local_target:car.when||null,
+    scheduler:'home_assistant',local_start:car.climateStart,duration_min:car.when?car.duration:car.minutes??10,
+    departure_status:car.stage||'off',blocked_reason:this.climate?'Klimatisierung läuft bereits.':null}};
    for(const [domain,key] of [['time','departure'],['button','cancel_departure']]){
     const id=domain+'.'+key+'_'+this.car;
     registry.push({entity_id:id,unique_id:entryId+'_control_'+key+'_'+this.car,config_entry_id:entryId,platform:'carcharge_observer'});
@@ -124,10 +156,20 @@ export class Demo {
    }
   }
   const hass={states,callService:async(domain,action,data)=>{
-   if(data.entity_id==='datetime.dated_departure_'+this.car||data.entity_id==='time.departure_'+this.car||data.entity_id==='button.cancel_departure_'+this.car){
+   if(data.entity_id==='number.climate_minutes_'+this.car){
+    if(!Number.isInteger(data.value)||data.value<5||data.value>30)throw Error('Ungültiger Vorlauf');
+    car.minutes=data.value;onChange();return;
+   }
+   if(data.entity_id==='button.cancel_departure_'+this.car&&car.stage==='scheduled'){
+    this.completePlan(car,'off');onChange();return;
+   }
+   if(data.entity_id==='datetime.dated_departure_'+this.car){
     if(!this.local||this.climate||this.car===2)throw Error('Kein eindeutiges Fahrzeug');
-    car.when=domain==='datetime'?data.datetime.slice(0,16):null;
-    car.departure=car.when?data.datetime.slice(11):domain==='time'?data.time:null;onChange();return;
+    const duration=car.minutes??10,when=data.datetime.slice(0,16);
+    const climateStart=new Date(Date.parse(when+':00Z')-duration*60000).toISOString().slice(0,16);
+    if(climateStart<=this.localNow)throw Error('Startzeit liegt bereits zurück.');
+    Object.assign(car,{when,departure:data.datetime.slice(11),stage:'scheduled',duration,climateStart});
+    onChange();return;
    }
    if(data.entity_id.startsWith('button.stop_climate_')){
     if(domain!=='button'||action!=='press'||data.entity_id!=='button.stop_climate_'+this.car||!this.local||this.car===2||!this.climate)throw Error('Keine aktive Klimatisierung');

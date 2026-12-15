@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {Demo} from '../frontend/scc-demo-model.mjs';
-import {departureDays,defaultDay,departureAction,sendDeparture,climateAction,startClimate,stopClimate,controlKeys,controlsFor,sendControl} from '../frontend/carcharge-live-model-v10.mjs';
+import {departureDays,defaultDay,departureAction,sendDeparture,climateAction,startClimate,stopClimate,controlKeys,controlsFor,sendControl} from '../frontend/carcharge-live-model-v11.mjs';
 test('climate button binds to the displayed car independently of grid support',async()=>{
  for(const site of ['away','local','unplugged'])for(const car of [0,1,2])for(const grid of [true,false]){
   const d=new Demo();d.change('vehicle',d.cars[car].name);d.setSite(site);d.change('preheat_grid',grid);
@@ -88,6 +88,7 @@ test('independent MAN session returns to its own policy after climate ends',()=>
 
 test('departures are bound to one vehicle and never start climate or charging on save',async()=>{
  const d=new Demo(),ctx=()=>d.context(()=>{});
+ d.localNow='2026-12-15T20:00';
  const plan=departureAction(ctx());
  for(const value of ['','24:00','13:60',null])assert.throws(()=>sendDeparture(ctx(),plan,value));
  await sendDeparture(ctx(),plan,'00:00');
@@ -109,7 +110,7 @@ test('departures are bound to one vehicle and never start climate or charging on
 
 test('dates come from HA local calendar, including midnight and year rollover',async()=>{
  const d=new Demo(),ctx=()=>d.context(()=>{});
- d.localNow='2026-12-31T23:59';
+ d.localNow='2026-12-31T23:45';
  const days=departureDays(d.localNow);
  assert.equal(days.length,8);
  assert.equal(days[1].label,'Morgen · Fr 01.01.');
@@ -125,4 +126,23 @@ test('dates come from HA local calendar, including midnight and year rollover',a
  await sendDeparture(ctx(),update,'09:12','2027-01-05');
  assert.equal(d.cars[0].when,'2027-01-05T09:12');
  assert.throws(()=>sendDeparture(ctx(),update,null));
+});
+
+test('local appointment runs once across midnight, preserving other cycles',async()=>{
+ const d=new Demo(),ctx=()=>d.context(()=>{});
+ d.localNow='2026-12-31T23:45';
+ const plan=departureAction(ctx());
+ assert.equal(plan.duration,10);
+ for(const n of [4,31,5.5])assert.throws(()=>sendDeparture(ctx(),plan,'00:05',null,n));
+ await sendDeparture(ctx(),plan,'00:05',null,15);
+ assert.equal(departureAction(ctx()).start,'2026-12-31T23:50');
+ d.advance(299);assert.equal(d.climate,false);
+ d.advance(1);assert.equal(d.climate,true);
+ assert.equal(departureAction(ctx()).status,'running');
+ d.advance(900);assert.equal(d.climate,false);
+ assert.equal(departureAction(ctx()).status,'done');
+ assert.equal(departureAction(ctx()).duration,15);
+ await sendDeparture(ctx(),departureAction(ctx()),'00:25');
+ d.setClimate(true);d.advance(1200);
+ assert.equal(d.climate,true);assert.equal(departureAction(ctx()).status,'skipped');
 });

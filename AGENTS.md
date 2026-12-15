@@ -35,10 +35,6 @@ Explicit running-session takeover: the Start control becomes Take over for a con
 
 - Sleeping generators are an explicit opt-in subset of PV inputs. Never generalize the night rule to daytime, unknown states, grid or storage. Preserve the age of all actual samples.
 
-- Mercedes determines the climate start from the requested single departure. Never calculate an SCC lead time or send a start when the dashboard time field changes. Confirm device, entry and local identity again before submission. Keep weekly plans untouched. Test with simulated commands only.
-
-- Preserve MBAPI2020 registry identifier casing when resolving entities. Use uppercase VINs for the case-sensitive service lookup. Test lowercase IDs, mismatched devices and mismatched integration entries.
-
-- Resolve the dedicated Mercedes immediate climate stop button on the same device and account. Require confirmed active climate and site identity. Keep charger Stop and departure cancellation separate.
-
-- For a dated single departure, use the HA site calendar and the same local vehicle. Submit the clock only at its next matching occurrence, preserve queued dates over restart, consume the request before transport, and never retry a failed vehicle command. Distinguish a local date, time-only feedback and a complete vehicle timestamp. Test midnight, time changes and cancellation.
+- Use the HA site calendar and the local one-shot timer for departures. Changing a field must never send a vehicle command. Default to ten minutes, configurable per vehicle from five to thirty. Keep existing vehicle schedules untouched and never replay legacy requests.
+- Match the original case-sensitive MBAPI2020 registry IDs, device and account. Verify site, plug, identity, status and native buttons at execution. Persist intent before transport. Skip missed starts and never retry failed commands. Only stop a confirmed cycle started by that timer. Preserve manual climate and separate wallbox Stop.
+- Test using simulated commands only. Cover midnight, time changes, cancellation, reload, missing feedback and external takeover.
