@@ -1060,3 +1060,97 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(calls[-1], {"vin": link[0], "departure_time_mode": 0})
             self.assertEqual(len(calls), 3)
             self.assertFalse(rt.gate.armed)
+
+    async def test_weekday_handoff_after_midnight_is_issued_once(self):
+        from datetime import datetime, timedelta, timezone
+        from homeassistant.exceptions import HomeAssistantError
+        from homeassistant.helpers import entity_registry
+        from custom_components.carcharge_observer import button, departure
+        from custom_components.carcharge_observer import datetime as dates
+        link = ("DEMO0000000000001", "sensor.plan_mode", "sensor.plan_time")
+        self.hass.states.async_set(link[1], "0")
+        self.hass.states.async_set(link[2], "05:10")
+        calls = []
+
+        async def record(call):
+            calls.append(dict(call.data))
+
+        self.hass.services.async_register("mbapi2020", "preconditioning_configure", record)
+        with (patch.object(button, "binding", return_value=link),
+              patch("custom_components.carcharge_observer.time.binding", return_value=link),
+              patch.object(departure, "binding", return_value=link)):
+            entry = await self.create(**self.preheat_options())
+            rt = entry.runtime_data
+            planner = rt.departures["family"]
+            reg = entity_registry.async_get(self.hass)
+            cancel = reg.async_get_entity_id("button", "carcharge_observer", entry.entry_id + "_control_cancel_departure_family")
+            base = datetime(2026, 12, 31, 22, 30, tzinfo=timezone.utc)
+
+            async def submit(when):
+                await self.hass.services.async_call("datetime", "set_value",
+                    {"entity_id": planner.entity_id, "datetime": when}, blocking=True)
+
+            with patch.object(dates, "local_now", return_value=base) as now:
+                with self.assertRaises(HomeAssistantError):
+                    await submit("2026-12-31T22:29:00")
+                await submit("2027-01-03T07:15:00")
+                self.assertEqual(planner._view()[0], "queued")
+                self.assertEqual((await planner.store.async_load())["stage"], "queued")
+                await self.hass.services.async_call("button", "press", {"entity_id": cancel}, blocking=True)
+                self.assertFalse(planner.record)
+                self.assertEqual(calls, [])
+                await submit("2027-01-01T00:00:00")
+                self.assertEqual(calls, [{"vin":link[0],"departure_time_mode":1,"departure_time":0}])
+                self.assertEqual(planner._view()[0], "sent")
+                self.hass.states.async_set(link[1], "1")
+                self.hass.states.async_set(link[2], "00:00")
+                self.assertEqual(planner._view()[0], "clock_confirmed")
+                self.hass.states.async_set(link[1], "0")
+                rt.climate_until = 0
+                now.return_value = base + timedelta(hours=2)
+                await submit("2027-01-02T07:15:00")
+                self.assertEqual(planner._view()[0], "queued")
+                now.return_value = base + timedelta(hours=10)
+                self.hass.states.async_set("binary_sensor.family_at_site", "off")
+                await planner._tick(None)
+                self.assertEqual(len(calls), 1)
+                self.hass.states.async_set("binary_sensor.family_at_site", "on")
+                await planner._tick(None)
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(calls[-1]["departure_time"], 435)
+                planner.record = await planner.store.async_load()
+                await planner._tick(None)
+                self.assertEqual(len(calls), 2)
+                self.assertFalse(rt.gate.armed)
+                now.return_value = base + timedelta(days=2)
+                await submit("2027-01-05T07:15:00")
+                now.return_value = base + timedelta(days=5)
+                await planner._tick(None)
+                self.assertEqual(planner._view()[0], "expired")
+                self.assertEqual(len(calls), 2)
+                rt.climate_until = 0
+                await submit("2027-01-08T07:15:00")
+                now.return_value = base + timedelta(days=7)
+                failure = AsyncMock(side_effect=HomeAssistantError("test rejection"))
+                with patch.object(departure, "request", failure):
+                    await planner._tick(None)
+                    self.assertEqual(planner._view()[0], "failed")
+                    planner.record = await planner.store.async_load()
+                    await planner._tick(None)
+                    failure.assert_awaited_once()
+                self.hass.states.async_set(link[1], "2")
+                with self.assertRaises(HomeAssistantError):
+                    await submit("2027-01-08T07:15:00")
+                self.assertEqual(len(calls), 2)
+
+    async def test_dst_departure_rejects_missing_or_ambiguous_wall_times(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from homeassistant.exceptions import HomeAssistantError
+        from custom_components.carcharge_observer.datetime import validate_date
+        tz = ZoneInfo("Europe/Berlin")
+        for month, day in ((3, 29), (10, 25)):
+            now = datetime(2026, month, day, 0, tzinfo=tz)
+            with self.assertRaises(HomeAssistantError):
+                validate_date(now, now.replace(hour=2, minute=30))
+            validate_date(now, now.replace(hour=3, minute=30))

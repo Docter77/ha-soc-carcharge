@@ -40,3 +40,5 @@ Explicit running-session takeover: the Start control becomes Take over for a con
 - Preserve MBAPI2020 registry identifier casing when resolving entities. Use uppercase VINs for the case-sensitive service lookup. Test lowercase IDs, mismatched devices and mismatched integration entries.
 
 - Resolve the dedicated Mercedes immediate climate stop button on the same device and account. Require confirmed active climate and site identity. Keep charger Stop and departure cancellation separate.
+
+- For a dated single departure, use the HA site calendar and the same local vehicle. Submit the clock only at its next matching occurrence, preserve queued dates over restart, consume the request before transport, and never retry a failed vehicle command. Distinguish a local date, time-only feedback and a complete vehicle timestamp. Test midnight, time changes and cancellation.

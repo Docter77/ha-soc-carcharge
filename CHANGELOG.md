@@ -1,3 +1,8 @@
+# 0.0.8b12 — Weekday and date for one-off departures
+
+- Card v30 shows a weekday and calendar date for a single departure. Past clock times default to tomorrow. HA queues later dates until the requested clock time is unambiguous. Mercedes chooses when to start preconditioning.
+- Show reservation, submission and vehicle confirmation separately. Surface blocked planning conditions. Keep the existing time-only entity, immediate climate controls and weekly profiles independent.
+
 # 0.0.8b11 — Stop active preconditioning
 
 - Card v29 adds **Klima stoppen** beside **Sofort** for a confirmed local Mercedes. The dedicated native climate stop action keeps departure plans intact. The main charging stop stays independent.

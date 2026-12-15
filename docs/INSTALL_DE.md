@@ -1,9 +1,9 @@
 # SCC BETA installieren
 
-**Version 0.0.8b11 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
+**Version 0.0.8b12 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
 
 1. In HACS die benutzerdefinierten Repositorys öffnen. `https://github.com/Docter77/ha-soc-carcharge` hinzufügen, Kategorie **Integration**.
-2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b11** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
+2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b12** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
 3. Unter Einstellungen → Geräte & Dienste die Integration **SCC – SOC CarCharge** hinzufügen.
 4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
 5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
@@ -18,7 +18,7 @@
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
 
-`/carcharge_observer_static/carcharge-debug-card-v29.js`
+`/carcharge_observer_static/carcharge-debug-card-v30.js`
 
 Dann eine manuelle Karte hinzufügen:
 
@@ -65,7 +65,10 @@ Pro Fahrzeug sind ein eindeutiges standortbezogenes Stecksignal und eine aktuell
 ## PreCond für Mercedes
 
 - **Sofort** fordert die Vorklimatisierung für den eindeutig angeschlossenen Mercedes an.
-- **Abfahrt** öffnet die Uhrzeitauswahl. Erst **Planen** sendet die gewünschte einmalige Abfahrtszeit an das Fahrzeug. Mercedes berechnet den Start. Die Uhrzeit gilt in der Ortszeit des Fahrzeugs.
+- **Abfahrt** öffnet die Auswahl von Wochentag, Datum und Uhrzeit. Der Kalender reicht von heute bis zum gleichen Wochentag der nächsten Woche. Eine frühere Uhrzeit wählt automatisch morgen vor. Mit **Planen** bestätigst du einen einmaligen Termin. Die Zeitzone des HA-Standorts sollte der Fahrzeugzeit entsprechen. Mercedes berechnet den Heizbeginn.
+- **Vorgemerkt in HA** bedeutet, dass HA den Termin bis zur Übertragung speichert, auch über einen Neustart. Das Auto muss zum Übertragen am Ladepunkt erkannt werden. Die Übertragung erfolgt, sobald die eingestellte Uhrzeit als Nächstes auf den gewählten Tag fällt. Beim Vormerken muss der bisherige Fahrzeugplan ausgeschaltet sein.
+- **Gesendet** wartet auf Rückmeldung. Nach zwei Minuten ohne Bestätigung erscheint **Nicht bestätigt**. Prüfe dann die Mercedes-App. SCC wiederholt keine fehlgeschlagenen Befehle.
+- **Uhrzeit bestätigt** bedeutet, dass Mercedes den passenden aktiven Modus und die Uhrzeit meldet. Bei **Von Mercedes bestätigt** liegt zusätzlich eine Datumsrückmeldung vor. **Abfahrt aktiv** zeigt die gemeldete Uhrzeit ohne gesichertes Datum.
 - Bei einer gemeldeten Einzelabfahrt erscheinen **Ändern** und **Löschen**. Wochenpläne bleiben geschützt. Eine alte Uhrzeit bei ausgeschaltetem Abfahrtsmodus wird ignoriert. Prüfe, ob das Auto die gewünschte Zeit zurückmeldet.
 - **PreCond aus dem Netz erlauben** gilt separat. Erst die bestätigte Vorklimatisierung kann die Mindeststromversorgung auslösen. Wallbox-STOP löscht keinen Fahrzeugplan.
 

@@ -1,11 +1,11 @@
 # Install and commission SCC
 
-**0.0.8b11 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
+**0.0.8b12 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
 
 ## Install through HACS
 
 1. Add `https://github.com/Docter77/ha-soc-carcharge` in HACS → Custom repositories, type Integration. No catalog inclusion is claimed.
-2. Enable beta/pre-release versions in HACS and download `v0.0.8b11`. Restart Home Assistant yourself if required; SCC never restarts it.
+2. Enable beta/pre-release versions in HACS and download `v0.0.8b12`. Restart Home Assistant yourself if required; SCC never restarts it.
 3. Settings → Devices & services → Add integration → **SCC – SOC CarCharge**. The stable technical domain remains `carcharge_observer`.
 4. Choose existing measurement entities using [Measurements](INPUTS.md). Select go-e snapshots or generic feedback. Confirm units, signs and feedback meanings.
 5. Choose house-battery SOC curves or simple surplus. Enter actual inverter and current limits, including one-/three-phase limits. For a 22 kW charger, 32 A is valid only when charger, cable and installation all permit it; setup does not infer that from the charger name.
@@ -34,7 +34,7 @@ Generic output entities must actually control the selected charger, with separat
 
 HACS bundles the assets. After loading the integration, add this module in dashboard resources:
 
-`/carcharge_observer_static/carcharge-debug-card-v29.js`
+`/carcharge_observer_static/carcharge-debug-card-v30.js`
 
 Add a manual card:
 
@@ -74,3 +74,8 @@ Stop and await confirmation if SCC owns a session. Remove the entry and dashboar
 ### Stop preconditioning
 
 Select **Klima stoppen** next to **Sofort** when the connected Mercedes reports active preconditioning. Wait for vehicle feedback. This preserves scheduled departures. The primary **STOP** controls the wallbox separately.
+
+
+### Schedule one departure
+
+In **Abfahrt** select the weekday with its date and the local time, then press **Planen**. HA holds a future appointment until its time next occurs on the selected date. It checks the connected vehicle again before submitting. Check the feedback beside the button. A local reservation or a sent request alone is no confirmation from the vehicle. Existing weekly profiles remain untouched.

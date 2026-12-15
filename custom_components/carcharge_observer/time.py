@@ -42,4 +42,8 @@ class DepartureTime(ControlEntity, TimeEntity):
         return {"profile_id": self.profile_id, "departure_status": read_plan(self.hass, self._binding())[0]}
 
     async def async_set_value(self, value):
-        await request(self.coordinator, self.profile_id, value, self._context)
+        planner = getattr(self.coordinator, "departures", {}).get(self.profile_id)
+        if planner:
+            await planner.set_clock(value, self._context)
+        else:
+            await request(self.coordinator, self.profile_id, value, self._context)

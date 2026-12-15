@@ -1,6 +1,6 @@
 # SCC — SOC CarCharge
 
-**BETA 0.0.8b11 · experimental · physical charger acceptance still pending.**
+**BETA 0.0.8b12 · experimental · physical charger acceptance still pending.**
 
 ## Live use and saved settings
 
@@ -16,13 +16,13 @@ The slider starts at the SCC minimum current (`min_current_a`, default 6 A). For
 
 To make 6 A selectable on a compatible charger, wait for the SCC session to end, then set the SCC minimum to 6 A in the integration options. Check that the dashboard slider starts at 6 A. This setting also defines the minimum used for preconditioning and AUTO minimum-current operation.
 
-### Dashboard v29
+### Dashboard v30
 
 The public demo renders the same control component as this dashboard with synthetic inputs. When updating the dashboard, change the import in frontend/scc-demo.mjs and its simulated control bindings together. The demo-sync test checks the actual card import, bundled bytes, version, controls and behavior. The virtual power plant does not connect to Home Assistant.
 
 In manual mode the PV status reads **MAN**. In AUTO it shows the PV command (ON, HOLD or OFF). Missing measurements remain visible in Diagnostics and Fast/Slow continue to update in either mode.
 
-Use the module `/carcharge_observer_static/carcharge-debug-card-v29.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
+Use the module `/carcharge_observer_static/carcharge-debug-card-v30.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
 
 The dashboard uses SCC Fast/Slow whenever available. For older backends that omit both when PV is incomplete, it filters the live grid, charger and storage readings independently, including while idle. The first sample seeds both filters. A negative value represents a deficit. Browser calculations have no effect on charging.
 
@@ -154,8 +154,15 @@ MAN with a configured storage discharge limit uses the battery floor to restrict
 
 If planning reports “Given VIN/FIN is not managed by any coordinator”, upgrade to 0.0.8b10 or later. SCC preserves the original sensor IDs and sends the uppercase VIN required by MBAPI2020. Check the vehicle’s reported plan before retrying. If the error persists, verify that the vehicle belongs to the configured account and is enabled in the integration options.
 
-For a compatible Mercedes with MBAPI2020, select **Abfahrt**, choose the next departure in vehicle local time and press **Planen**. Entering a time alone in the dashboard sends nothing. SCC requests a single departure. Mercedes decides when to start heating or cooling. There is no SCC lead time, browser timer, daily repeat or restart replay.
+Choose **Abfahrt**, a weekday with its date, and a time. Press **Planen** once. The date list covers today through the same weekday next week, using the Home Assistant site’s calendar. An earlier time defaults to tomorrow. The vehicle and site should share a time zone. Invalid or ambiguous times during clock changes are rejected. This is a one-off departure. Existing weekly profiles stay protected.
 
-The dashboard displays the single departure reported by the vehicle. **Ändern** replaces it and **Löschen** clears it. An old clock value with mode off is not a plan. SCC leaves weekly and unrecognized modes untouched. A request can still be declined by the vehicle. Confirm the reported time before relying on it. The simulated dashboard stores the choice for each simulated vehicle and does not model the manufacturer's start calculation.
+Mercedes receives only a clock time in single-departure mode. SCC sends it as soon as the requested date is the next occurrence of that clock time. Until then, HA stores the pending date per vehicle across restarts. A closed browser is fine. HA must be running and the same vehicle must be connected at the site for handoff. A failed or previously sent request is never replayed automatically. Mercedes determines the climate start.
+
+- **Vorgemerkt in HA** means the date is pending locally. **Vormerkung löschen** removes just that local request.
+- **Gesendet** means the service returned. After two minutes without matching feedback, check **Nicht bestätigt** in the Mercedes app.
+- **Uhrzeit bestätigt** means the vehicle reports an active single departure at the requested time. The weekday is still the requested date. **Von Mercedes bestätigt** requires a matching timestamp from the car. **Abfahrt aktiv** shows a vehicle-reported time without an established date.
+- **Ändern** and **Löschen** apply to a pending request or a reported single departure. Clear an existing vehicle plan before queuing a later date. A saved time in mode 0 is inactive.
+
+Card v30 uses the native SCC datetime entity. The original time entity remains available to integrations that supply only the next clock time. A valid Mercedes off report can be up to 15 minutes old when scheduling. The immediate start, stop and wallbox policies retain their separate checks.
 
 SCC checks the same site, plug, vehicle identity and inactive climate as for an immediate start. It uses the departure and mode sensors from that same Mercedes device and config entry. Direct writes to the SCC departure time entity also request a vehicle schedule. Changing a plan does not start the wallbox. Grid support remains a separate opt-in based on actual climate feedback. A plan saved in the car can run even when disconnected later. Wallbox Stop does not delete the car's plan.

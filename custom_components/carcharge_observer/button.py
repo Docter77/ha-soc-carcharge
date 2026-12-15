@@ -67,7 +67,7 @@ def _target(hass, profile, *, stop=False, registry_only=False):
     return None
 
 
-def _check(rt, profile_id, now, charger, *, stop=False):
+def _check(rt, profile_id, now, charger, *, stop=False, planning=False):
     if (not rt.settings.get("control_enabled") or rt.closed or not rt.preferences_loaded
             or not charger or not charger.valid(now, rt.policy) or charger.error or charger.connected is not True):
         return "disconnected", None
@@ -78,17 +78,22 @@ def _check(rt, profile_id, now, charger, *, stop=False):
                 continue
             identity = state(rt.hass.states, p["identity_entity"])
             if not 0 <= now - timestamp(identity) <= 120:
-                return "uncertain", None
+                return ("identity_stale" if planning else "uncertain"), None
             if identity.state == p["identity_value"]:
                 matched.append(p)
         if len(matched) != 1 or matched[0]["id"] != profile_id or rt.identify().profile_id != profile_id:
-            return "uncertain", None
+            return ("identity_mismatch" if planning else "uncertain"), None
         profile = matched[0]
         if not profile.get("preheat_entity"):
             return "unsupported", None
         climate = state(rt.hass.states, profile["preheat_entity"])
-        if not 0 <= now - timestamp(climate) <= 120:
-            return "uncertain", None
+        # The one-off planner checks the car's schedule independently. It never
+        # issues an immediate climate start or a wallbox command.
+        age_limit = 900 if planning and climate.attributes.get("retrievalstatus") == "VALID" else 120
+        if not 0 <= now - timestamp(climate) <= age_limit:
+            return ("climate_stale" if planning else "uncertain"), None
+        if planning and climate.attributes.get("retrievalstatus", "VALID") != "VALID":
+            return "climate_stale", None
         if climate.state == profile.get("preheat_value", "on"):
             if stop:
                 target = _target(rt.hass, profile, stop=True)
@@ -96,6 +101,8 @@ def _check(rt, profile_id, now, charger, *, stop=False):
             return "active", None
         if climate.state != "off" or profile.get("preheat_value", "on") != "on":
             return "uncertain", None
+        if planning:
+            return "ready", None
         if stop:
             return "idle", None
         target = _target(rt.hass, profile)
@@ -199,4 +206,8 @@ class CancelDeparture(ControlEntity, ButtonEntity):
         return {"profile_id": self.profile_id}
 
     async def async_press(self):
-        await request(self.coordinator, self.profile_id, None, self._context)
+        planner = getattr(self.coordinator, "departures", {}).get(self.profile_id)
+        if planner:
+            await planner.cancel_plan(self._context)
+        else:
+            await request(self.coordinator, self.profile_id, None, self._context)

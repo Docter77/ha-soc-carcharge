@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {Demo} from '../frontend/scc-demo-model.mjs';
-import {departureAction,sendDeparture,climateAction,startClimate,stopClimate,controlKeys,controlsFor,sendControl} from '../frontend/carcharge-live-model-v9.mjs';
+import {departureDays,defaultDay,departureAction,sendDeparture,climateAction,startClimate,stopClimate,controlKeys,controlsFor,sendControl} from '../frontend/carcharge-live-model-v10.mjs';
 test('climate button binds to the displayed car independently of grid support',async()=>{
  for(const site of ['away','local','unplugged'])for(const car of [0,1,2])for(const grid of [true,false]){
   const d=new Demo();d.change('vehicle',d.cars[car].name);d.setSite(site);d.change('preheat_grid',grid);
@@ -105,4 +105,24 @@ test('departures are bound to one vehicle and never start climate or charging on
  d.change('vehicle',d.cars[0].name);
  assert.equal(departureAction(ctx()).value,'00:00');
  d.setSite('away');assert.equal(departureAction(ctx()),null);
+});
+
+test('dates come from HA local calendar, including midnight and year rollover',async()=>{
+ const d=new Demo(),ctx=()=>d.context(()=>{});
+ d.localNow='2026-12-31T23:59';
+ const days=departureDays(d.localNow);
+ assert.equal(days.length,8);
+ assert.equal(days[1].label,'Morgen · Fr 01.01.');
+ assert.equal(defaultDay(d.localNow,'00:00'),'2027-01-01');
+ const plan=departureAction(ctx());
+ assert.throws(()=>sendDeparture(ctx(),plan,'00:00','2026-12-31'));
+ assert.throws(()=>sendDeparture(ctx(),plan,'09:00','2027-01-08'));
+ await sendDeparture(ctx(),plan,'00:00','2027-01-01');
+ assert.equal(departureAction(ctx()).date,'2027-01-01');
+ assert.equal(d.cars[0].when,'2027-01-01T00:00');
+ assert.equal(d.climate,false);
+ const update=departureAction(ctx());
+ await sendDeparture(ctx(),update,'09:12','2027-01-05');
+ assert.equal(d.cars[0].when,'2027-01-05T09:12');
+ assert.throws(()=>sendDeparture(ctx(),update,null));
 });

@@ -1,4 +1,4 @@
-"""One-off Mercedes departure. No local scheduler or charger commands."""
+"""One-off Mercedes departure. No charger or immediate climate commands."""
 
 from datetime import time as clock
 import re
@@ -60,20 +60,37 @@ def read_plan(hass, link):
     return "planned", clock(int(h), int(m))
 
 
-async def request(rt, profile_id, value, context):
+def check_plan(rt, profile_id):
+    """Use the departure service directly, independently of the immediate-start button."""
     from .button import _check
 
-    if rt.lock.locked() or getattr(rt, "climate_busy", False) or time.monotonic() < getattr(rt, "climate_until", 0):
-        raise HomeAssistantError("Bitte die Klimarückmeldung abwarten.")
     snapshot, _, _ = build_snapshot(rt.hass.states, rt.settings, rt.policy, time.time())
-    status, target = _check(rt, profile_id, snapshot.now, snapshot.charger)
-    if status != "ready" or not target:
-        raise HomeAssistantError("Klimastatus, Fahrzeug und Anschluss prüfen.")
+    status, _ = _check(rt, profile_id, snapshot.now, snapshot.charger, planning=True)
+    if status != "ready":
+        raise HomeAssistantError({
+            "disconnected": "Keine aktuelle Anschlussbestätigung der Wallbox.",
+            "active": "Klimatisierung läuft bereits.",
+            "identity_stale": "Aktuelle Standortmeldung abwarten.",
+            "identity_mismatch": "Fahrzeugwahl passt nicht eindeutig zum Anschluss.",
+            "climate_stale": "Aktuelle Klimarückmeldung von Mercedes abwarten.",
+            "uncertain": "Standort, Fahrzeugwahl oder Klimarückmeldung derzeit nicht eindeutig.",
+        }.get(status, "Keine Klimafunktion eingerichtet."))
     profile = next(p for p in rt.settings["vehicle_profiles"] if p["id"] == profile_id)
     link = binding(rt.hass, profile)
     mode, _ = read_plan(rt.hass, link)
-    if not link or mode not in ("off", "planned") or (value is None and mode != "planned"):
-        raise HomeAssistantError("Keine änderbare Einzelabfahrt. Fahrzeugplan prüfen.")
+    if not link or mode not in ("off", "planned"):
+        raise HomeAssistantError("Fahrzeugplan geschützt oder Abfahrtsmodus unbekannt.")
+    return link, mode
+
+
+async def request(rt, profile_id, value, context, *, expected_link=None, require_off=False):
+    if rt.lock.locked() or getattr(rt, "climate_busy", False) or time.monotonic() < getattr(rt, "climate_until", 0):
+        raise HomeAssistantError("Bitte die Klimarückmeldung abwarten.")
+    link, mode = check_plan(rt, profile_id)
+    if (expected_link and link != expected_link) or (require_off and mode != "off"):
+        raise HomeAssistantError("Fahrzeug oder Plan hat sich geändert.")
+    if value is None and mode != "planned":
+        raise HomeAssistantError("Keine bestätigte Einzelabfahrt zum Löschen.")
     if value is not None and (value.second or value.microsecond or value.tzinfo):
         raise HomeAssistantError("Abfahrtszeit in ganzen Minuten angeben.")
     data = {"vin": link[0], "departure_time_mode": int(value is not None)}
