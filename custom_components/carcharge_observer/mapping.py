@@ -111,6 +111,13 @@ def generic_feedback(states, settings, cfg, now, cable, hardware):
     return charger, ev
 
 
+def target_settings(settings, prefs):
+    """Fixed target bypasses only the external reading, never the SOC curves."""
+    if prefs.get("house_target_mode") == "Fix" and settings.get("battery_target_entity"):
+        return {**settings, "battery_target_entity": ""}
+    return settings
+
+
 def build_snapshot(states, settings, cfg, now):
     issues = []
     try:

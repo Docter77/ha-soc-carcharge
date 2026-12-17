@@ -16,7 +16,7 @@ from .core.policy import Mode, Memory, Action, evaluate
 from .core.observer import next_deadline
 from .core.target import curve
 from .core.metrics import PowerMetrics
-from .mapping import build_snapshot, scalar
+from .mapping import build_snapshot, target_settings, scalar
 from .settings import config, source_ids, DOMAIN
 from .outputs import check_outputs, output_call
 from .core.preferences import PREFS, current_limit, load_preferences, updated_preferences, validate_preference
@@ -212,7 +212,7 @@ class ActiveRuntime(DataUpdateCoordinator):
             reserve_pct=(self.settings["battery_min_soc_pct"] if self.prefs["mode"] == "MAN" and self.settings["battery_current_output"] else self.prefs["reserve"]) if self.settings["battery_soc_entity"] else None,
         )
         self.policy = cfg
-        s, issues, _ = build_snapshot(self.hass.states, self.settings, cfg, now)
+        s, issues, _ = build_snapshot(self.hass.states, target_settings(self.settings, self.prefs), cfg, now)
         vehicle = None
         selected = self.vehicle_lock
         if selected is None:

@@ -1,9 +1,9 @@
 # SCC BETA installieren
 
-**Version 0.0.8b14 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
+**Version 0.0.8b15 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
 
 1. In HACS die benutzerdefinierten Repositorys öffnen. `https://github.com/Docter77/ha-soc-carcharge` hinzufügen, Kategorie **Integration**.
-2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b14** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
+2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b15** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
 3. Unter Einstellungen → Geräte & Dienste die Integration **SCC – SOC CarCharge** hinzufügen.
 4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
 5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
@@ -18,7 +18,7 @@
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
 
-`/carcharge_observer_static/carcharge-debug-card-v32.js`
+`/carcharge_observer_static/carcharge-debug-card-v33.js`
 
 Dann eine manuelle Karte hinzufügen:
 
@@ -87,3 +87,9 @@ Die go-e kann beim Abstecken auf Neutral zurückfallen. Beim nächsten Anstecken
 3. Nach dem Abstecken vor dem erneuten Anschließen auf die Bestätigung warten. Der manuelle Lademodus muss 1 melden, die Freigabe muss aus sein und die Leistung bei 0 W liegen. Bei schnellem Wiederanstecken, fehlenden Messwerten oder ausgefallenem HA kann die Standardfreigabe der Wallbox weiter gelten.
 
 Die Sperre prüft den leeren Anschluss, 0 W, den Fehlerstatus, das Alter des Messpakets (maximal 15 Sekunden), die Regler und die Klimaunterstützung. Nach einer Sekunde prüft sie erneut. Sie sendet ausschließlich Stop und wartet bis zu einer Minute auf die Rückmeldung. In MAN und AUTO bleiben die Startregeln unverändert. Abstecken und erneutes Anstecken wurden mit der lokalen Variante in MAN am Fahrzeug bestätigt. AUTO wurde bislang nur simuliert.
+
+### Hausziel und PV-Schwellen
+
+Bei eingerichteter externer Zielquelle im Kurvenmodus lässt sich unter Bedienung im AUTO-Lademodus die Quelle des Hausziels wählen. **Auto** übernimmt das berechnete Ziel. **Fix** verwendet den gespeicherten Festwert. Der Festwert lässt sich vorab speichern und muss mindestens fünf Prozentpunkte über der Reserve liegen. Die bisherige Automatik bleibt beim Update aktiv. Beide Varianten verwenden die SOC-Kurven und den Offset. Fehlt das automatische Ziel, wechselt SCC nicht selbst auf Fix. Die Wahl bleibt nach dem Neustart erhalten und startet keine gestoppte Sitzung.
+
+**Fast** regelt den Strom. **Slow** wird mit **PV On** und **PV Off** verglichen. Die Anzeige nennt alle vier Werte in Watt. Die Demo verwendet ein fiktives Auto-Ziel der Hausbatterie von 60 %.

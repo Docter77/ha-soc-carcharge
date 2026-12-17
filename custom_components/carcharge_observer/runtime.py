@@ -12,7 +12,7 @@ from homeassistant.helpers.storage import Store
 import logging
 
 from .core.observer import Observer
-from .mapping import build_snapshot
+from .mapping import build_snapshot, target_settings
 from .settings import VERSION, config, source_ids
 from .settings import DOMAIN
 from .core.preferences import load_preferences, updated_preferences, current_limit
@@ -105,7 +105,7 @@ class Runtime(DataUpdateCoordinator):
             reserve_pct=self.prefs["reserve"] if self.settings["battery_soc_entity"] else None,
         )
         self.observer.config = self.policy
-        snapshot, issues, existing = build_snapshot(self.hass.states, self.settings, self.policy, now)
+        snapshot, issues, existing = build_snapshot(self.hass.states, target_settings(self.settings, self.prefs), self.policy, now)
         snapshot = replace(snapshot, user_current_limit_a=int(self.prefs["current"]))
         detected = []
         for profile in self.settings["vehicle_profiles"]:
