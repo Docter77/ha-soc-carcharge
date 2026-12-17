@@ -12,6 +12,10 @@ class ReleaseTests(unittest.TestCase):
             a = build(Path(tmp) / "a")
             b = build(Path(tmp) / "b")
             self.assertEqual(a, b)
+            blueprint = "blueprints/automation/scc/goe_unplug_lock.yaml"
+            for artifact in a["artifacts"]:
+                with ZipFile(Path(tmp) / "a" / artifact["file"]) as archive:
+                    self.assertEqual(archive.read(blueprint), (ROOT / blueprint).read_bytes())
             with ZipFile(Path(tmp) / "a" / a["artifacts"][0]["file"]) as z:
                 names = z.namelist()
                 self.assertEqual(len([x for x in names if x.startswith("www/")]), len(ASSETS))

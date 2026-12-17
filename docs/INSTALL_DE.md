@@ -1,9 +1,9 @@
 # SCC BETA installieren
 
-**Version 0.0.8b13 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
+**Version 0.0.8b14 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
 
 1. In HACS die benutzerdefinierten Repositorys öffnen. `https://github.com/Docter77/ha-soc-carcharge` hinzufügen, Kategorie **Integration**.
-2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b13** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
+2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b14** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
 3. Unter Einstellungen → Geräte & Dienste die Integration **SCC – SOC CarCharge** hinzufügen.
 4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
 5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
@@ -18,7 +18,7 @@
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
 
-`/carcharge_observer_static/carcharge-debug-card-v31.js`
+`/carcharge_observer_static/carcharge-debug-card-v32.js`
 
 Dann eine manuelle Karte hinzufügen:
 
@@ -67,7 +67,7 @@ Pro Fahrzeug sind ein eindeutiges standortbezogenes Stecksignal und eine aktuell
 - **Sofort** startet die Klimatisierung des eindeutig angeschlossenen Mercedes.
 - Unter **Abfahrt** wählst du Wochentag, Datum, Uhrzeit und Vorlauf. HA merkt sich pro Auto 5 bis 30 Minuten, voreingestellt sind 10 Minuten. Erst **Planen** oder **Ändern** speichert einen einmaligen Termin. Bei Abfahrt um 00:05 Uhr löst HA um 23:55 Uhr am Vorabend den Sofortbefehl aus. Um 00:05 Uhr fordert HA den Klimastopp nur für den selbst gestarteten und bestätigten Vorgang an.
 - **In HA geplant** zeigt Start und Abfahrt. Nach **Klimastart angefordert** wartet HA auf die Fahrzeugmeldung. **Klima läuft** bestätigt den Start. Bei ausbleibender Bestätigung prüfe die Mercedes-App. SCC wiederholt keine fehlgeschlagenen Befehle.
-- **Löschen** entfernt einen geplanten HA-Termin. Für laufende Klimatisierung gibt es **Klima stoppen**. Eine bereits anderweitig gestartete Klimatisierung lässt SCC in Ruhe.
+- **Löschen** entfernt einen geplanten HA-Termin. Für laufende Klimatisierung gibt es **Stop**. Eine bereits anderweitig gestartete Klimatisierung lässt SCC in Ruhe.
 - **PreCond aus dem Netz erlauben** versorgt das Auto bei gemeldeter Vorklimatisierung mit Mindeststrom. Der große **STOP** steuert die Wallbox.
 
 HA muss zum Start und zur Abfahrt laufen. Der Browser darf geschlossen sein. Der Mercedes muss angeschlossen und am Standort eindeutig erkennbar sein. Beide Klimatasten, der Klimastatus sowie Abfahrtsmodus und Uhrzeit von MBAPI2020 müssen zum selben Fahrzeug und Konto gehören. Aktive oder unklare Fahrzeugpläne sperren die lokale Planung. SCC ändert keine Mercedes-Pläne. Bei unklarer Zuordnung kann auch ein automatischer Stopp entfallen.
@@ -76,4 +76,14 @@ Der Kalender reicht von heute bis zum gleichen Wochentag der nächsten Woche in 
 
 ### Klimatisierung beenden
 
-Bei bestätigter aktiver Vorklimatisierung drücke neben **Sofort** auf **Klima stoppen**. Der Mercedes muss an diesem Ladepunkt eindeutig erkannt sein. Warte auf die Rückmeldung des Fahrzeugs. Eine gespeicherte Abfahrt bleibt erhalten. Der große **STOP** betrifft weiter die Wallbox. Eine reine Vorheizladung endet mit dem gemeldeten Klima-Aus. Eine unabhängige Ladesitzung folgt wieder ihrer eigenen Regelung.
+Bei bestätigter aktiver Vorklimatisierung drücke neben **Sofort** auf **Stop**. Der Mercedes muss an diesem Ladepunkt eindeutig erkannt sein. Warte auf die Rückmeldung des Fahrzeugs. Eine gespeicherte Abfahrt bleibt erhalten. Der große **STOP** betrifft weiter die Wallbox. Eine reine Vorheizladung endet mit dem gemeldeten Klima-Aus. Eine unabhängige Ladesitzung folgt wieder ihrer eigenen Regelung.
+
+## Optionale go-e-Sperre nach dem Abstecken
+
+Die go-e kann beim Abstecken auf Neutral zurückfallen. Beim nächsten Anstecken kann sie dadurch schon Strom freigeben, bevor SCC eingreift. Der [HA-Blueprint](https://github.com/Docter77/ha-soc-carcharge/blob/main/blueprints/automation/scc/goe_unplug_lock.yaml) setzt die leere Wallbox auf Stop. Ein SCC-Update allein aktiviert die Sperre nicht.
+
+1. Ab SCC 0.0.8b14 die exklusive Steuerung mit go-e-Messpaket verwenden. Für den manuellen Lademodus müssen 0 für Neutral, 1 für Stop und 2 für Freigabe gelten. Nur eine Abstecksperre je Wallbox verwenden. Eine vorhandene gleichwertige Sperre kann aktiv bleiben, wenn du den Blueprint nicht zusätzlich einrichtest.
+2. Unter Einstellungen → Automationen & Szenen → Blaupausen den Link importieren. Eine Automation erstellen. Den Sensor für den SCC-Entscheidungsgrund, das zugehörige Messpaket mit Unix-Zeitstempel, den Binärsensor für das angeschlossene Fahrzeug und denselben manuellen Lademodus wie im SCC-Setup auswählen. Der Binärsensor muss am leeren Anschluss aus sein. Zusätzliche Umschalter für andere Regler auswählen. Alle müssen aus sein.
+3. Nach dem Abstecken vor dem erneuten Anschließen auf die Bestätigung warten. Der manuelle Lademodus muss 1 melden, die Freigabe muss aus sein und die Leistung bei 0 W liegen. Bei schnellem Wiederanstecken, fehlenden Messwerten oder ausgefallenem HA kann die Standardfreigabe der Wallbox weiter gelten.
+
+Die Sperre prüft den leeren Anschluss, 0 W, den Fehlerstatus, das Alter des Messpakets (maximal 15 Sekunden), die Regler und die Klimaunterstützung. Nach einer Sekunde prüft sie erneut. Sie sendet ausschließlich Stop und wartet bis zu einer Minute auf die Rückmeldung. In MAN und AUTO bleiben die Startregeln unverändert. Abstecken und erneutes Anstecken wurden mit der lokalen Variante in MAN am Fahrzeug bestätigt. AUTO wurde bislang nur simuliert.

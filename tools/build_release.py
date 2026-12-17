@@ -10,6 +10,8 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = "carcharge_observer"
 ASSETS = (
+    'carcharge-debug-card-v32.js',
+    'carcharge-live-ui-v19.mjs',
     'carcharge-debug-card-v31.js',
     'carcharge-live-ui-v18.mjs',
     'carcharge-live-model-v11.mjs',
@@ -157,6 +159,8 @@ def build(output, root=ROOT, require_publish_ready=False):
     for name in ("LICENSE", "CHANGELOG.md"):
         if (root / name).exists():
             docs[name] = (root / name).read_bytes()
+    blueprint = "blueprints/automation/scc/goe_unplug_lock.yaml"
+    docs[blueprint] = (root / blueprint).read_bytes()
     install = backend | assets | docs
     source = dict(backend) | docs
     for folder in ("carcharge_core", "frontend", "tests", "tools", ".github"):

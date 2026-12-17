@@ -1,6 +1,8 @@
 # SCC — SOC CarCharge
 
-**BETA 0.0.8b13 · experimental · physical charger acceptance still pending.**
+**BETA 0.0.8b14 · experimental · physical charger acceptance still pending.**
+
+[Set up the optional go-e unplug lock](#optional-go-e-unplug-lock) · [Deutsche Anleitung](docs/INSTALL_DE.md#optionale-go-e-sperre-nach-dem-abstecken)
 
 ## Live use and saved settings
 
@@ -22,7 +24,7 @@ The public demo renders the same control component as this dashboard with synthe
 
 In manual mode the PV status reads **MAN**. In AUTO it shows the PV command (ON, HOLD or OFF). Missing measurements remain visible in Diagnostics and Fast/Slow continue to update in either mode.
 
-Use the module `/carcharge_observer_static/carcharge-debug-card-v31.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
+Use the module `/carcharge_observer_static/carcharge-debug-card-v32.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
 
 The dashboard uses SCC Fast/Slow whenever available. For older backends that omit both when PV is incomplete, it filters the live grid, charger and storage readings independently, including while idle. The first sample seeds both filters. A negative value represents a deficit. Browser calculations have no effect on charging.
 
@@ -148,14 +150,24 @@ MAN with a configured storage discharge limit uses the battery floor to restrict
 ### Start vehicle climate
 **PreCond → Sofort** sends one request to the confirmed local vehicle. Require a site-qualified plug sensor and fresh off/on climate status. For MBAPI2020 SCC matches the native immediate start button by device, vehicle identifier and integration entry. For other providers select the climate start button of the same device in the profile. The separate grid switch permits minimum charging on a new climate cycle. With grid support disabled the car may consume its own battery. Stopping charging does not stop the vehicle climate. Observation has no vehicle commands.
 
-**Klima stoppen** ends active preconditioning on the confirmed local Mercedes. The button next to **Sofort** becomes available when the car reports active climate and its native stop button is available. SCC checks the vehicle and plug again on press. The command leaves the departure plan in place. Once the car reports climate off, temporary charging support ends and an independent charging session follows its own policy. The main **STOP** controls charging separately.
+**Stop** ends active preconditioning on the confirmed local Mercedes. The button next to **Sofort** becomes available when the car reports active climate and its native stop button is available. SCC checks the vehicle and plug again on press. The command leaves the departure plan in place. Once the car reports climate off, temporary charging support ends and an independent charging session follows its own policy. The main **STOP** controls charging separately.
 
 ### PreCond by departure time
 
-Use **PreCond → Abfahrt** on card v31. Choose a weekday, date, departure time and lead time, then press **Planen**. The default is 10 minutes per vehicle, adjustable from 5 to 30 minutes. For a 00:05 departure with a 10-minute lead, Home Assistant requests **Sofort** at 23:55 the previous evening. It requests a climate stop at 00:05 only for the same confirmed cycle. **Ändern** replaces the appointment. **Löschen** cancels a pending local appointment. Use **Klima stoppen** to end active climate.
+Use **PreCond → Abfahrt** on card v32. Choose a weekday, date, departure time and lead time, then press **Planen**. The default is 10 minutes per vehicle, adjustable from 5 to 30 minutes. For a 00:05 departure with a 10-minute lead, Home Assistant requests **Sofort** at 23:55 the previous evening. It requests a climate stop at 00:05 only for the same confirmed cycle. **Ändern** replaces the appointment. **Löschen** cancels a pending local appointment. Use **Stop** to end active climate.
 
 **In HA geplant** shows the local start and departure. **Klimastart angefordert** means that HA is waiting for the car. **Klima läuft** requires vehicle feedback. A rejected or unconfirmed command is never repeated. If feedback is missing, check the Mercedes app. The main **STOP** controls the charger. Grid support remains opt-in and follows the actual climate signal.
 
 HA must be running at both times. Close the browser if desired. The car must be plugged in, uniquely identified at this site and reachable. SCC requires the same MBAPI2020 device and account for climate status, both native buttons, departure mode and departure time. Active or ambiguous manufacturer schedules block scheduling and automatic start. SCC leaves vehicle schedules untouched. It skips a pre-existing climate cycle and refrains from an automatic stop if the vehicle or cycle can no longer be verified.
 
 Choose today through the same weekday next week in the HA time zone. Leave the full lead time before departure. Clock-change gaps and ambiguous local departure times are rejected. The SCC time entity schedules the next occurrence. The datetime entity accepts a date. The number entity stores the lead for the next save. A saved appointment keeps its original lead until explicitly changed. A restart preserves future appointments and skips missed starts. Recreate any pending appointments from older versions after checking the car. No previous manufacturer requests are imported.
+
+## Optional go-e unplug lock
+
+A go-e can return to neutral after unplugging. Its default policy may then allow charging on the next connection before SCC takes over. The [Home Assistant automation blueprint](https://github.com/Docter77/ha-soc-carcharge/blob/main/blueprints/automation/scc/goe_unplug_lock.yaml) restores the manual stop on an empty connector. Installing or updating SCC alone leaves this automation disabled until you create it.
+
+1. Use SCC 0.0.8b14 or later with exclusive control, go-e snapshot feedback and the manual mode selector configured for **2 = allow** and **1 = stop**. Confirm that **0 = neutral** on your charger. Keep any existing equivalent lock as the sole guard or disable it before enabling this one.
+2. In Home Assistant, import the linked blueprint under Settings → Automations & scenes → Blueprints. Create one automation per charger. Select the SCC decision reason sensor, its timestamped go-e snapshot, the vehicle-connected binary sensor and the same manual mode selector as in SCC. The binary sensor must report off for an empty connector. Select any additional handover switches that enable another controller. Each must be off.
+3. After unplugging, check for manual stop (frc 1), no permission (alw false) and 0 W before reconnecting. This is a software check. Very fast reconnection, offline HA or stale readings may leave the default charging policy in effect.
+
+The blueprint checks the configured output, controller ownership, external controller, preconditioning, cable and a snapshot no older than 15 seconds (car 1, err 0 and nrg[11] 0 W). It rechecks after one second before sending only the stop option. It waits up to one minute for selector feedback before another attempt. The lock works independently of MAN/AUTO and never starts a session or changes current or phases. A local installation confirmed the unplug and reconnect sequence in MAN. AUTO has simulated coverage only.

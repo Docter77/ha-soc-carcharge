@@ -1,0 +1,101 @@
+blueprint:
+  name: SCC · go-e nach dem Abstecken sperren
+  description: >-
+    Optional ab SCC 0.0.8b14 mit go-e-Messpaket. Sperrt ausschließlich eine
+    leere Wallbox bei 0 W. Einmal pro Wallbox anlegen. Eine bestehende
+    Abstecksperre vorher deaktivieren. Nur für frc 1 = Stop und 2 = Freigabe.
+  domain: automation
+  input:
+    decision:
+      name: SCC Entscheidungsgrund
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              integration: carcharge_observer
+    snapshot:
+      name: go-e-Messpaket mit Unix-Zeitstempel aus SCC
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    cable:
+      name: go-e Fahrzeug verbunden
+      description: Aus muss einen leeren Anschluss bestätigen.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    force:
+      name: go-e Manueller Lademodus (frc)
+      description: Derselbe Freigabe-Ausgang wie im SCC-Setup.
+      selector:
+        entity:
+          filter:
+            - domain: select
+    handover:
+      name: Zusätzliche Umschalter der bisherigen Laderegelung
+      description: Alle ausgewählten Schalter müssen aus sein. SCC prüft die konfigurierte Altregelung zusätzlich.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: [input_boolean, switch, binary_sensor]
+
+mode: single
+max_exceeded: silent
+variables:
+  decision: !input decision
+  wb: !input snapshot
+  cable: !input cable
+  force: !input force
+  handover: !input handover
+triggers:
+  - trigger: state
+    entity_id: !input snapshot
+  - trigger: state
+    entity_id: !input cable
+    to: "off"
+  - trigger: state
+    entity_id: !input force
+    to: ["0", "2"]
+conditions: &idle
+  - condition: state
+    entity_id: !input cable
+    state: "off"
+  - condition: template
+    value_template: >-
+      {% set nrg = state_attr(wb, 'nrg') %}
+      {% set s = state_attr(decision, 'control_status') %}
+      {% set src = state_attr(decision, 'sources') or {} %}
+      {% set other = src.get('external_controller_entity') %}
+      {% set guard = namespace(idle=true) %}
+      {% for entity in handover %}
+        {% if not is_state(entity, 'off') %}{% set guard.idle = false %}{% endif %}
+      {% endfor %}
+      {{ guard.idle and (not other or is_state(other, 'off'))
+         and has_value(decision) and state_attr(decision, 'observation_only') is false
+         and state_attr(decision, 'goe_stop_selector') == force
+         and src.get('feedback_entity') == wb
+         and (not src.get('connected_entity') or src.get('connected_entity') == cable)
+         and states(force) in ['0', '2']
+         and s is mapping and s.get('owned') is false and s.get('armed') is false
+         and s.get('preheat_active') is false
+         and 0 <= as_timestamp(now()) - (states(wb) | float(0)) <= 15
+         and state_attr(wb, 'car') == 1 and state_attr(wb, 'err') == 0
+         and nrg is sequence and nrg | length >= 12 and nrg[11] == 0 }}
+actions:
+  # The two go-e sources report asynchronously. Recheck just before writing.
+  - delay: "00:00:01"
+  - condition: and
+    conditions: *idle
+  - action: select.select_option
+    target:
+      entity_id: !input force
+    data:
+      option: "1"
+  - wait_template: >-
+      {{ is_state(force, '1') or state_attr(wb, 'car') != 1
+         or not is_state(cable, 'off') }}
+    timeout: "00:01:00"

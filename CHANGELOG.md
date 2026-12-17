@@ -1,3 +1,11 @@
+# 0.0.8b14 — Optional go-e unplug lock and PreCond Stop
+
+- Import the [go-e blueprint](https://github.com/Docter77/ha-soc-carcharge/blob/v0.0.8b14/blueprints/automation/scc/goe_unplug_lock.yaml) to restore manual stop after unplugging. Enable only one guard per charger. Existing installations with a local guard can keep it.
+- Select the matching go-e snapshot, cable and manual mode selector. The blueprint requires exclusive SCC control. It never starts charging.
+- Set the dashboard resource to `/carcharge_observer_static/carcharge-debug-card-v32.js` and refresh the browser. The small **Stop** beside **Sofort** stops vehicle climate. The main **STOP** controls charging.
+
+A local version of the guard passed a physical unplug and reconnect in MAN. The public blueprint and AUTO behavior were tested in isolated HA with simulated signals. A scheduled climate stop was also confirmed on a vehicle.
+
 # 0.0.8b13 — Local HA preconditioning timer
 
 Choose a single departure with weekday, date and lead time. Home Assistant uses the native immediate climate buttons. The default is 10 minutes, adjustable from 5 to 30 per vehicle. The card shows the planned start and departure. Automatic stop requires confirmation of the same cycle.

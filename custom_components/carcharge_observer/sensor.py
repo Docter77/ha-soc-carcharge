@@ -45,7 +45,16 @@ class ObserverSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self):
         if self.key == "reason":
             data = self.coordinator.data or {}
+            cfg = self.coordinator.settings
+            # The optional blueprint must never address another output or an observer.
+            selector = cfg.get("allow_output", "")
+            can_lock = (
+                cfg.get("control_enabled") and cfg.get("exclusive_control_confirmed")
+                and cfg.get("feedback_mode") == "goe" and selector.startswith("select.")
+                and cfg.get("allow_off") == "1" and cfg.get("allow_on") == "2"
+            )
             return {
+                "goe_stop_selector": selector if can_lock else None,
                 "observation_only": not self.coordinator.settings.get("control_enabled", False),
                 "observer_version": VERSION,
                 "feedback_mode": self.coordinator.settings["feedback_mode"],
