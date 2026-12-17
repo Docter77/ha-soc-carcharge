@@ -6,6 +6,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
     if hasattr(entry.runtime_data, "preference"):
         async_add_entities(
             [
+                *(
+                    [ControlSelect(entry, "house_target_mode", "Hausziel Quelle", {"Auto": "Auto", "Fix": "Fix"})]
+                    if entry.runtime_data.settings.get("target_mode") == "curve"
+                    and entry.runtime_data.settings.get("battery_target_entity")
+                    else []
+                ),
                 ControlSelect(entry, "mode", "Lademodus", {"MAN": "MAN", "AUTO": "AUTO"}),
                 ControlSelect(entry, "phase", "Phasen", {"1 PH": "1 PH", "3 PH": "3 PH", "AUTO": "AUTO"}),
                 ControlSelect(entry, "wallbox_profile", "Wallboxprofil", {"11 kW": "11 kW", "22 kW": "22 kW"}),
