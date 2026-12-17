@@ -1,5 +1,6 @@
 import {ControlModel} from './carcharge-control-model-v2.mjs';
-import {controlKeys} from './carcharge-live-model-v11.mjs';
+import {curve} from './carcharge-target-v2.mjs';
+import {controlKeys} from './carcharge-live-model-v12.mjs';
 
 // Adapter for the actual dashboard. No Home Assistant instance or network transport.
 export class Demo {
@@ -9,7 +10,8 @@ export class Demo {
   this.elapsed=0;
   this.cars=[{name:'Orion',soc:40,target:80},{name:'Vega',soc:66,target:90},{name:'City · ohne Klima',soc:55,target:70}];
   this.car=0; this.site='local'; this.climate=false; this.override=null;
-  this.prefs={preheat_grid:false,sun_mode_switch:false,battery_use:false,battery_soc_limit:30};
+  this.fixedHouse=this.model.settings.houseTarget;this.autoHouse=60;
+  this.prefs={house_target_mode:'Fix',preheat_grid:false,sun_mode_switch:false,battery_use:false,battery_soc_limit:30};
   this.model.setEnvironment({vehicle_soc:this.cars[0].soc});
  }
  gridPolicy(){
@@ -114,7 +116,14 @@ export class Demo {
   else if(key==='phase')m.set('phase',value.split(' ')[0].toLowerCase());
   else if(key==='current')m.set('current',value);
   else if(key==='vehicle_target'){m.set('target',value);this.cars[this.car].target=value;}
-  else if(key==='house_target')m.setBattery(value,s.reserve);
+  else if(key==='house_target_mode'){
+   m.setBattery(value==='Auto'?this.autoHouse:this.fixedHouse,s.reserve);
+   this.prefs.house_target_mode=value;
+  }else if(key==='house_target'){
+   if(value<s.reserve+5)throw Error('Festwert mindestens 5 Punkte über Reserve wählen.');
+   if(this.prefs.house_target_mode==='Fix')m.setBattery(value,s.reserve);
+   this.fixedHouse=value;
+  }
   else if(key==='reserve')m.setBattery(s.houseTarget,value);
   else if(key in this.prefs)this.prefs[key]=value;
   else throw Error('Bedienung unbekannt');
@@ -123,8 +132,8 @@ export class Demo {
   const v=this.model.view(), s=this.model.settings, car=this.cars[this.car];
   const entryId='synthetic',registry=[], states={};
   const prefs={...this.prefs,vehicle:car.name,wallbox_profile:v.wallboxProfile+' kW',mode:s.mode.toUpperCase(),
-   phase:s.phase==='auto'?'AUTO':s.phase+' PH',current:s.current,vehicle_target:s.target,house_target:s.houseTarget,reserve:s.reserve};
-  const options={vehicle:this.cars.map(c=>c.name),wallbox_profile:['3.7','7.4','11','22'].map(x=>x+' kW'),
+   phase:s.phase==='auto'?'AUTO':s.phase+' PH',current:s.current,vehicle_target:s.target,house_target:this.fixedHouse,reserve:s.reserve};
+  const options={house_target_mode:['Auto','Fix'],vehicle:this.cars.map(c=>c.name),wallbox_profile:['3.7','7.4','11','22'].map(x=>x+' kW'),
    mode:['MAN','AUTO'],phase:v.maxPhases===1?['1 PH','AUTO']:['1 PH','3 PH','AUTO']};
   const limits={current:[6,v.maxCurrent,1],vehicle_target:[10,100,10],house_target:[20,90,1],reserve:[0,85,1],battery_soc_limit:[0,95,1]};
   for(const key of controlKeys){
@@ -185,7 +194,8 @@ export class Demo {
   states.panel={state:String(v.pv),attributes:{unit_of_measurement:'W'}};
   const vehicles=this.cars.map((c,id)=>({...c,id:String(id),soc:id===this.car?v.vehicleSoc:c.soc,soc_fresh:true}));
   const telemetry={...v,allowed:v.on,feedbackValid:true,connected:this.local,batteryPower:-v.battery};
-  const status={telemetry,prefs,vehicles,vehicle_id:String(this.car),vehicle_soc:v.vehicleSoc,vehicle_soc_configured:true,
+  const c=this.sim.config, bounds=curve(v.batterySoc,c.target_soc_pct,c.target_offset_pct,c.battery_min_soc_pct,c.battery_max_soc_pct,c.curve_scale,c.battery_charge_limit_w);
+  const status={external_target:prefs.house_target_mode==='Auto',target_input_pct:c.target_soc_pct,pv_on_w:bounds.pv_on_w,pv_off_w:bounds.pv_off_w,telemetry,prefs,vehicles,vehicle_id:String(this.car),vehicle_soc:v.vehicleSoc,vehicle_soc_configured:true,
    display_target_pct:v.batteryTarget,has_battery:true,observation_only:false,armed:v.armed,owned:v.armed||v.on,
    preheat_active:!!this.override,reason:this.local?v.detail:'Kein Fahrzeug an diesem Ladepunkt.',
    pv_command:this.override?'PreCond':v.armed?(v.on?'ON':'HOLD'):'OFF',surplus_fast_w:v.fast,surplus_slow_w:v.slow};
