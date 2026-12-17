@@ -1,11 +1,11 @@
 # Install and commission SCC
 
-**0.0.8b14 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
+**0.0.8b15 is an experimental BETA pre-release.** These steps describe supervised commissioning on a separate test installation. Physical charging and phase switching have not yet been accepted on hardware.
 
 ## Install through HACS
 
 1. Add `https://github.com/Docter77/ha-soc-carcharge` in HACS → Custom repositories, type Integration. No catalog inclusion is claimed.
-2. Enable beta/pre-release versions in HACS and download `v0.0.8b14`. Restart Home Assistant yourself if required; SCC never restarts it.
+2. Enable beta/pre-release versions in HACS and download `v0.0.8b15`. Restart Home Assistant yourself if required; SCC never restarts it.
 3. Settings → Devices & services → Add integration → **SCC – SOC CarCharge**. The stable technical domain remains `carcharge_observer`.
 4. Choose existing measurement entities using [Measurements](INPUTS.md). Select go-e snapshots or generic feedback. Confirm units, signs and feedback meanings.
 5. Choose house-battery SOC curves or simple surplus. Enter actual inverter and current limits, including one-/three-phase limits. For a 22 kW charger, 32 A is valid only when charger, cable and installation all permit it; setup does not infer that from the charger name.
@@ -34,7 +34,7 @@ Generic output entities must actually control the selected charger, with separat
 
 HACS bundles the assets. After loading the integration, add this module in dashboard resources:
 
-`/carcharge_observer_static/carcharge-debug-card-v32.js`
+`/carcharge_observer_static/carcharge-debug-card-v33.js`
 
 Add a manual card:
 
@@ -78,7 +78,7 @@ Select **Stop** next to **Sofort** when the connected Mercedes reports active pr
 
 ### Schedule one departure
 
-Use **PreCond → Abfahrt** on card v32. Choose a weekday, date, departure time and lead time, then press **Planen**. The default is 10 minutes per vehicle, adjustable from 5 to 30 minutes. For a 00:05 departure with a 10-minute lead, Home Assistant requests **Sofort** at 23:55 the previous evening. It requests a climate stop at 00:05 only for the same confirmed cycle. **Ändern** replaces the appointment. **Löschen** cancels a pending local appointment. Use **Stop** to end active climate.
+Use **PreCond → Abfahrt** on card v33. Choose a weekday, date, departure time and lead time, then press **Planen**. The default is 10 minutes per vehicle, adjustable from 5 to 30 minutes. For a 00:05 departure with a 10-minute lead, Home Assistant requests **Sofort** at 23:55 the previous evening. It requests a climate stop at 00:05 only for the same confirmed cycle. **Ändern** replaces the appointment. **Löschen** cancels a pending local appointment. Use **Stop** to end active climate.
 
 **In HA geplant** shows the local start and departure. **Klimastart angefordert** means that HA is waiting for the car. **Klima läuft** requires vehicle feedback. A rejected or unconfirmed command is never repeated. If feedback is missing, check the Mercedes app. The main **STOP** controls the charger. Grid support remains opt-in and follows the actual climate signal.
 
@@ -95,3 +95,9 @@ A go-e can return to neutral after unplugging. Its default policy may then allow
 3. After unplugging, check for manual stop (frc 1), no permission (alw false) and 0 W before reconnecting. This is a software check. Very fast reconnection, offline HA or stale readings may leave the default charging policy in effect.
 
 The blueprint checks the configured output, controller ownership, external controller, preconditioning, cable and a snapshot no older than 15 seconds (car 1, err 0 and nrg[11] 0 W). It rechecks after one second before sending only the stop option. It waits up to one minute for selector feedback before another attempt. The lock works independently of MAN/AUTO and never starts a session or changes current or phases. A local installation confirmed the unplug and reconnect sequence in MAN. AUTO has simulated coverage only.
+
+### House battery target and PV thresholds
+
+In curve mode with an external target, choose **Auto** to follow the configured source or **Fix** to use the stored setpoint. Existing installations retain Auto. The fixed value can be saved in advance. It must exceed the reserve by at least five percentage points. The active source and setpoint survive reloads. Changing the source does not start a stopped session. Both modes use the same SOC curves and offset. A missing automatic target never silently selects Fix.
+
+**Fast** drives current adjustment. **Slow** is compared with **PV On** and **PV Off** for start, hold and stop decisions. All four values are in watts. The public demo uses a synthetic automatic target of 60%.

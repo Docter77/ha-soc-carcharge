@@ -1,6 +1,6 @@
 # Release readiness
 
-Beta 0.0.8b14 is an experimental pre-release with default live observation, saved preferences, optional native outputs, site-qualified vehicle selection and robust storage readback. A supervised installation has reached real three-phase charging. This is partial hardware evidence; a complete independent charging/phase acceptance cycle and HACS update acceptance remain open.
+Beta 0.0.8b15 is an experimental pre-release with default live observation, saved preferences, optional native outputs, site-qualified vehicle selection and robust storage readback. A supervised installation has reached real three-phase charging. This is partial hardware evidence; a complete independent charging/phase acceptance cycle and HACS update acceptance remain open.
 
 ## Before public preview
 
@@ -25,3 +25,9 @@ Python unit/replay tests, disposable real-HA tests, JavaScript parity, synthetic
 CI only tests and builds artifacts. It does not publish releases or deploy to HA.
 
 Reference: [HA integration manifest](https://developers.home-assistant.io/docs/creating_integration_manifest/) and [GitHub Python CI](https://docs.github.com/en/actions/tutorials/build-and-test-code/python).
+
+### House battery target and PV thresholds
+
+In curve mode with an external target, choose **Auto** to follow the configured source or **Fix** to use the stored setpoint. Existing installations retain Auto. The fixed value can be saved in advance. It must exceed the reserve by at least five percentage points. The active source and setpoint survive reloads. Changing the source does not start a stopped session. Both modes use the same SOC curves and offset. A missing automatic target never silently selects Fix.
+
+**Fast** drives current adjustment. **Slow** is compared with **PV On** and **PV Off** for start, hold and stop decisions. All four values are in watts. The public demo uses a synthetic automatic target of 60%.
