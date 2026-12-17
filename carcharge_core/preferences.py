@@ -4,7 +4,7 @@ import math
 
 PREFS = {
     "mode": "MAN", "phase": "AUTO", "current": 6,
-    "vehicle_target": 80, "house_target": 70, "reserve": 30,
+    "house_target_mode": "Auto", "vehicle_target": 80, "house_target": 70, "reserve": 30,
     "vehicle": "auto", "wallbox_profile": "11 kW",
     "battery_use": False, "battery_soc_limit": 30, "sun_mode_switch": False, "preheat_grid": False,
     "current_delay": 30,
@@ -22,6 +22,7 @@ def validate_preference(settings, prefs, key, value):
             raise ValueError("invalid_preference")
         return
     choices = {
+        "house_target_mode": {"Auto", "Fix"},
         "mode": {"MAN", "AUTO"}, "phase": {"1 PH", "3 PH", "AUTO"},
         "wallbox_profile": set(PROFILES),
         "vehicle": {"auto", "none"} | {p["id"] for p in settings["vehicle_profiles"]},
