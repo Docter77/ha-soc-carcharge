@@ -1,3 +1,9 @@
+# 0.0.8b15 — House battery target selection
+
+- Select Auto or Fix for a configured external target. Keep the saved fixed value separate from the current calculated target.
+- Show PV On and PV Off beside Fast and Slow in watts.
+- Use `/carcharge_observer_static/carcharge-debug-card-v33.js` after updating the integration and restarting Home Assistant.
+
 # 0.0.8b14 — Optional go-e unplug lock and PreCond Stop
 
 - Import the [go-e blueprint](https://github.com/Docter77/ha-soc-carcharge/blob/v0.0.8b14/blueprints/automation/scc/goe_unplug_lock.yaml) to restore manual stop after unplugging. Enable only one guard per charger. Existing installations with a local guard can keep it.
