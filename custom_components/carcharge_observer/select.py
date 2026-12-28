@@ -36,7 +36,15 @@ class ControlSelect(ControlEntity, SelectEntity):
         self._attr_options = list(choices)
 
     @property
+    def options(self):
+        if self.key == "phase" and getattr(self.coordinator, "manual_three_phase", False):
+            return ["3 PH"]
+        return self._attr_options
+
+    @property
     def current_option(self):
+        if self.key == "phase" and getattr(self.coordinator, "manual_three_phase", False):
+            return "3 PH"
         return next((k for k, v in self.choices.items() if v == self.coordinator.prefs[self.key]), None)
 
     async def async_select_option(self, option):

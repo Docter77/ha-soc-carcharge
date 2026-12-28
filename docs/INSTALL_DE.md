@@ -1,9 +1,9 @@
 # SCC BETA installieren
 
-**Version 0.0.8b15 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
+**Version 0.0.8b16 ist eine experimentelle Testversion.** Automatisierte und isolierte Home-Assistant-Tests sind vorhanden; ein echter vollständiger Ladezyklus und die physische Phasenumschaltung müssen noch auf einer separaten Anlage geprüft werden.
 
 1. In HACS die benutzerdefinierten Repositorys öffnen. `https://github.com/Docter77/ha-soc-carcharge` hinzufügen, Kategorie **Integration**.
-2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b15** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
+2. Beta-/Vorabversionen anzeigen lassen und **v0.0.8b16** herunterladen. Den erforderlichen HA-Neustart selbst ausführen.
 3. Unter Einstellungen → Geräte & Dienste die Integration **SCC – SOC CarCharge** hinzufügen.
 4. PV-, Netz-, Hausbatterie- und Wallboxquellen auswählen. Einheiten, Vorzeichen und Leistungsgrenzen anhand der eigenen Anlage einstellen. Ein RCT-Wechselrichter ist nicht erforderlich.
 5. Zunächst den voreingestellten Beobachtungsmodus nutzen und die Werte kontrollieren. Fahrzeuge mit Namen, optionalem Fahrzeug-SOC und optionaler eindeutiger Zuordnung zu dieser Wallbox anlegen.
@@ -18,7 +18,7 @@
 
 In den Dashboard-Ressourcen als JavaScript-Modul eintragen:
 
-`/carcharge_observer_static/carcharge-debug-card-v33.js`
+`/carcharge_observer_static/carcharge-debug-card-v34.js`
 
 Dann eine manuelle Karte hinzufügen:
 
@@ -93,3 +93,9 @@ Die Sperre prüft den leeren Anschluss, 0 W, den Fehlerstatus, das Alter des Mes
 Bei eingerichteter externer Zielquelle im Kurvenmodus lässt sich unter Bedienung im AUTO-Lademodus die Quelle des Hausziels wählen. **Auto** übernimmt das berechnete Ziel. **Fix** verwendet den gespeicherten Festwert. Der Festwert lässt sich vorab speichern und muss mindestens fünf Prozentpunkte über der Reserve liegen. Die bisherige Automatik bleibt beim Update aktiv. Beide Varianten verwenden die SOC-Kurven und den Offset. Fehlt das automatische Ziel, wechselt SCC nicht selbst auf Fix. Die Wahl bleibt nach dem Neustart erhalten und startet keine gestoppte Sitzung.
 
 **Fast** regelt den Strom. **Slow** wird mit **PV On** und **PV Off** verglichen. Die Anzeige nennt alle vier Werte in Watt. Die Demo verwendet ein fiktives Auto-Ziel der Hausbatterie von 60 %.
+
+## MAN immer 3 Phasen
+
+Bei dreiphasigem Anschluss und aktivierter Steuerung kann der gleichnamige Schalter an der Integration im Stillstand eingeschaltet werden. Er ist zunächst aus. Die Vorgabe gilt für reguläre manuelle Starts. Die gespeicherte Phasenwahl für AUTO bleibt erhalten. Bei der Übernahme einer laufenden Sitzung nach einem Neustart und beim Vorheizen bleiben die tatsächlichen Phasen maßgeblich. Der Schalter startet keine Ladung.
+
+Fällt beim Phasenwechsel die Fahrzeugkennung aus, wartet SCC bei verbundenem Kabel und gesperrter Wallbox bis zu 30 Sekunden auf dieselbe Kennung. Eine widersprüchliche Kennung bleibt ein Fehler. In der Demo lässt sich die Option mit simulierten Fahrzeugen ausprobieren.

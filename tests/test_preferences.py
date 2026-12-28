@@ -36,3 +36,15 @@ class PreferencesTests(unittest.TestCase):
         self.assertEqual(p["vehicle"], "auto")
         self.assertEqual(p["current"], 6)
         self.assertEqual(targets["car_a"], 80)
+
+    def test_manual_three_phase_roundtrip_keeps_auto_selection(self):
+        settings = self.settings()
+        p, targets = load_preferences(settings, {})
+        self.assertIs(p["manual_three_phase"], False)
+        for key, value in [("phase", "1 PH"), ("manual_three_phase", True), ("mode", "AUTO")]:
+            p, targets = updated_preferences(settings, p, targets, key, value)
+        restored, _ = load_preferences(settings, {"prefs": p})
+        self.assertIs(restored["manual_three_phase"], True)
+        self.assertEqual(restored["phase"], "1 PH")
+        with self.assertRaises(ValueError):
+            updated_preferences(settings, p, targets, "manual_three_phase", "on")

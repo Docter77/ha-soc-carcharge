@@ -11,7 +11,7 @@ export class Demo {
   this.cars=[{name:'Orion',soc:40,target:80},{name:'Vega',soc:66,target:90},{name:'City · ohne Klima',soc:55,target:70}];
   this.car=0; this.site='local'; this.climate=false; this.override=null;
   this.fixedHouse=this.model.settings.houseTarget;this.autoHouse=60;
-  this.prefs={house_target_mode:'Fix',preheat_grid:false,sun_mode_switch:false,battery_use:false,battery_soc_limit:30};
+  this.prefs={manual_three_phase:false,house_target_mode:'Fix',preheat_grid:false,sun_mode_switch:false,battery_use:false,battery_soc_limit:30};
   this.model.setEnvironment({vehicle_soc:this.cars[0].soc});
  }
  gridPolicy(){
@@ -95,11 +95,30 @@ export class Demo {
    if(this.override&&s.now>=this.override.until)this.finish();
   }
  }
+ syncManualPhase(){
+  const m=this.model;
+  if(this.prefs.manual_three_phase&&m.settings.mode==='man'){
+   this.savedPhase??=m.settings.phase;
+   m.set('phase','3');
+  }else if(this.savedPhase!=null){
+   m.set('phase',this.savedPhase);
+   this.savedPhase=null;
+  }
+ }
  change(key,value){
   const m=this.model,s=m.settings;
   if(key==='stop'){this.finish();this.override=null;m.stop();m._configure();this.gridPolicy();return;}
   if(key==='preheat_grid'){this.prefs[key]=value;if(!value)this.finish();return;}
   if(this.override)throw Error('Während PreCond zuerst stoppen.');
+  if(key==='manual_three_phase'){
+   const v=m.view();
+   if(v.armed||v.on)throw Error('Bitte zuerst stoppen.');
+   if(value&&v.maxPhases===1)throw Error('Diese Wallbox ist einphasig');
+   this.prefs.manual_three_phase=value;
+   this.syncManualPhase();
+   return;
+  }
+  if(key==='phase'&&this.savedPhase!=null)throw Error('MAN ist auf 3 PH festgelegt');
   if(key==='start'){if(!this.local)throw Error('Kein Auto vor Ort');this.sim.config.reserve_pct=s.mode==='man'?0:s.reserve;m.start();this.gridPolicy();}
   else if(key==='vehicle'){
    if(m.view().armed||m.view().on)throw Error('Bitte zuerst stoppen.');
@@ -110,9 +129,13 @@ export class Demo {
   }else if(key==='wallbox_profile'){
    if(m.view().armed||m.view().on)throw Error('Bitte zuerst stoppen.');
    const {pv_w,house_w,soc,vehicle_soc}=this.sim.env;
+   if(['3.7','7.4'].includes(value.split(' ')[0])){
+    this.prefs.manual_three_phase=false;
+    this.syncManualPhase();
+   }
    m.setWallboxProfile(value.split(' ')[0]);m.setEnvironment({pv_w,house_w,soc,vehicle_soc});
    if(!this.local)this.sim.apply({type:'plug',connected:false});
-  }else if(key==='mode')m.set('mode',value.toLowerCase());
+  }else if(key==='mode'){m.set('mode',value.toLowerCase());this.syncManualPhase();}
   else if(key==='phase')m.set('phase',value.split(' ')[0].toLowerCase());
   else if(key==='current')m.set('current',value);
   else if(key==='vehicle_target'){m.set('target',value);this.cars[this.car].target=value;}

@@ -42,6 +42,8 @@ class ActiveRuntime(DataUpdateCoordinator):
         self.closed = False
         self.cancel = self.unsubscribe = None
         self.candidate = self.candidate_since = self.phase_target = None
+        self.resumed_phase = None
+        self.phase_identity_until = None
         self.fault = None
         self.vehicle_lock = None
         self.battery_limit = BatteryLimit(self)
@@ -146,12 +148,29 @@ class ActiveRuntime(DataUpdateCoordinator):
                 return
         await self.preference('mode',mode)
 
+    @property
+    def manual_three_phase(self):
+        return self.prefs["mode"] == "MAN" and self.prefs.get("manual_three_phase", False)
+
     def _validate_pref(self, key, value):
         validate_preference(self.settings, self.prefs, key, value)
 
     async def preference(self, key, value):
         self._validate_pref(key, value)
         async with self.lock:
+            if key == "manual_three_phase" and self.gate.owned:
+                # A confirmed MAN session already at its fixed 3 PH setpoint
+                # can opt in without a phase change or a new start.
+                current, _ = self.snapshot()
+                if not (value and self.prefs["mode"] == "MAN" and self.prefs["phase"] == "3 PH"
+                        and self.gate.armed and not self.gate.pending and not self.preheat.active
+                        and current.charger.valid(current.now, self.policy) and not current.charger.error
+                        and current.charger.connected and current.charger.allowed and current.charger.phases == 3):
+                    raise ValueError("stop_before_phase_policy_change")
+            if key == "phase" and self.manual_three_phase:
+                if value != "3 PH":
+                    raise ValueError("manual_three_phase_locked")
+                return  # Do not overwrite the stored AUTO choice.
             if key == "vehicle" and self.gate.owned:
                 raise ValueError("stop_before_vehicle_change")
             if key == "mode" or key == "sun_mode_switch" and not value:
@@ -168,6 +187,9 @@ class ActiveRuntime(DataUpdateCoordinator):
             except Exception:
                 self.prefs, self.vehicle_targets = previous
                 raise
+            if key == "mode" and value != previous[0]["mode"]:
+                self.resumed_phase = None
+                self.candidate = self.candidate_since = self.phase_target = None
         if key == "current":
             self.last_current_request_at = datetime.now(timezone.utc).timestamp()
         self.schedule()
@@ -183,7 +205,7 @@ class ActiveRuntime(DataUpdateCoordinator):
             "pending_sun_mode": self.pending_sun_mode,
         })
 
-    def identify(self, *, new_session=False):
+    def _detected(self):
         now = datetime.now(timezone.utc).timestamp()
         detected = []
         for p in self.settings["vehicle_profiles"]:
@@ -195,10 +217,13 @@ class ActiveRuntime(DataUpdateCoordinator):
                     detected.append(p["id"])
             except ValueError:
                 pass
+        return detected
+
+    def identify(self, *, new_session=False):
         return resolve(
             self.settings["vehicle_profiles"],
             self.prefs["vehicle"],
-            detected,
+            self._detected(),
             locked=None if new_session else self.vehicle_lock,
         )
 
@@ -315,6 +340,9 @@ class ActiveRuntime(DataUpdateCoordinator):
 
     def target_phase(self, s):
         c, now = s.charger, s.now
+        if self.manual_three_phase:
+            self.candidate = self.candidate_since = self.phase_target = None
+            return self.resumed_phase or 3, None
         if self.prefs["phase"] != "AUTO":
             self.candidate = self.candidate_since = None
             return int(self.prefs["phase"][0]), None
@@ -411,7 +439,10 @@ class ActiveRuntime(DataUpdateCoordinator):
                 # Actual confirmed current/phases are the startup baseline;
                 # an unacknowledged pre-restart slider value is not replayed.
                 self.prefs = self.prefs | {"current":s.charger.current_a}
-                if self.prefs["phase"] != "AUTO":
+                if self.manual_three_phase:
+                    # An HA restart must preserve an already charging session.
+                    self.resumed_phase = s.charger.phases
+                elif self.prefs["phase"] != "AUTO":
                     self.prefs["phase"] = f"{s.charger.phases} PH"
                 self.memory = Memory(mode=s.mode)
                 self.recovery_journal = None
@@ -435,7 +466,7 @@ class ActiveRuntime(DataUpdateCoordinator):
                     self.vehicle_lock=selected
                     if self.last_current_request_at is None:
                         self.prefs=self.prefs|{'current':preheat_snapshot.charger.current_a}
-                    if self.prefs['phase']!='AUTO':
+                    if not self.manual_three_phase and self.prefs['phase']!='AUTO':
                         self.prefs['phase']=f'{preheat_snapshot.charger.phases} PH'
                     self.memory=Memory(mode=preheat_snapshot.mode,current_target_a=int(self.prefs['current']),
                                        current_target_since=self.last_current_request_at)
@@ -444,12 +475,26 @@ class ActiveRuntime(DataUpdateCoordinator):
                 pass
         await self.preheat.update(preheat_snapshot)
         identity_issue = None
+        wait_for_plug = False
         if self.gate.armed and self.vehicle_lock:
             try:
                 self.identify()
+                if self.phase_identity_until and not self._detected():
+                    raise ValueError("vehicle_identity_missing")
             except ValueError as exc:
                 identity_issue = str(exc)
-                self.gate.fail(identity_issue)
+                # A simulated unplug during a phase switch can briefly clear the
+                # coupler. Do not authorize power until the same car is back.
+                wait_for_plug = bool(
+                    identity_issue == "vehicle_identity_missing" and self.phase_identity_until
+                    and preheat_snapshot.now < self.phase_identity_until
+                    and preheat_snapshot.charger.connected is True
+                    and preheat_snapshot.charger.allowed is False
+                )
+                if not wait_for_plug:
+                    self.gate.fail(identity_issue)
+            if self.phase_identity_until and not wait_for_plug and preheat_snapshot.now >= self.phase_identity_until:
+                self.phase_identity_until = None
         s, issues = self.snapshot()
         guard = self.settings["external_controller_entity"]
         if self.gate.owned and guard and (not self.hass.states.get(guard) or self.hass.states.get(guard).state != "off"):
@@ -506,7 +551,12 @@ class ActiveRuntime(DataUpdateCoordinator):
         input_hold = ((not battery_ready and not self.battery_limit.error or measurement_hold)
                       and self.gate.owned and self.gate.armed
                       and d.action not in (Action.STOP, Action.BLOCK))
-        if input_hold:
+        if wait_for_plug and self.gate.armed and not s.charger.error:
+            output = None
+            phase_due = self.phase_identity_until
+            self.waiting_reason = "phase_waiting_vehicle"
+            self.gate.status = "waiting_vehicle"
+        elif input_hold:
             output = None
             self.battery_waiting = True
             self.waiting_reason = "battery_limit_waiting" if not battery_ready else d.reason
@@ -518,6 +568,7 @@ class ActiveRuntime(DataUpdateCoordinator):
             self.waiting_reason = None
             output = self.gate.step(s, self.policy, allow=allow, current=current, phases=phases)
         if not self.gate.owned:
+            self.resumed_phase = self.phase_identity_until = None
             self.vehicle_lock = None
             if self.pending_sun_mode and s.charger.allowed is False:
                 self.prefs,self.vehicle_targets=updated_preferences(self.settings,self.prefs,self.vehicle_targets,'mode',self.pending_sun_mode)
@@ -526,6 +577,8 @@ class ActiveRuntime(DataUpdateCoordinator):
         if output or before != self.gate.journal():
             await self.save()
         if output:
+            if output.kind == "phases" and self.vehicle_lock and self._detected() == [self.vehicle_lock.profile_id]:
+                self.phase_identity_until = s.now + 30
             domain, service, data = output_call(self.settings, output)
             row = self.hass.states.get(data["entity_id"])
             if row is None or row.state in ("unavailable", "unknown"):
@@ -565,13 +618,17 @@ class ActiveRuntime(DataUpdateCoordinator):
             if all(x is not None for x in (m.surplus_slow_w, m.pv_on_w, m.pv_off_w))
             else "OFF"
         )
+        reason = self.gate.error or self.waiting_reason or (d.reason if d else self.fault)
+        if (reason in ("vehicle_identity_conflict", "vehicle_identity_missing", "vehicle_identity_ambiguous")
+                and not self.gate.owned and self.display_vehicle and self._detected() == [self.display_vehicle]):
+            reason = "vehicle_identity_restored"
         data = {
             "observation_only": False,
             "preferences_available": True,
             "battery_control_available": bool(self.settings["battery_current_output"]),
             "battery_limit_status": self.battery_limit.error or ("waiting_for_data" if self.battery_limit.unavailable_since is not None else (self.battery_limit.lease or {}).get("pending")) or "ready",
             "action": self.gate.status,
-            "reason": self.gate.error or self.waiting_reason or (d.reason if d else self.fault),
+            "reason": reason,
             "proposed_current": d.current_a if d else None,
             "actual_current": self.last_snapshot.charger.current_a if hasattr(self, "last_snapshot") else None,
             "available_power": d.available_w if d else None,
@@ -584,7 +641,8 @@ class ActiveRuntime(DataUpdateCoordinator):
             if hasattr(self, "last_snapshot")
             else False,
             "issues": list(issues),
-            "prefs": dict(self.prefs) | {"vehicle_target": self.vehicle_targets.get(self.display_vehicle, self.prefs["vehicle_target"])},
+            "prefs": dict(self.prefs) | {"phase": "3 PH" if self.manual_three_phase else self.prefs["phase"],
+                                         "vehicle_target": self.vehicle_targets.get(self.display_vehicle, self.prefs["vehicle_target"])},
             "vehicle_id": self.vehicle_lock.profile_id if self.vehicle_lock else self.display_vehicle,
             "armed": self.gate.armed,
             "owned": self.gate.owned,
