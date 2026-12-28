@@ -438,8 +438,27 @@ class HAControlTests(unittest.IsolatedAsyncioTestCase):
             rows = [
                 x for x in entity_registry.async_get(self.hass).entities.values() if x.config_entry_id == entry.entry_id
             ]
-            self.assertEqual(len(rows), 21)
+            self.assertEqual(len(rows), 22)
+            self.assertEqual(sum(r.domain == "switch" and r.unique_id == f"{entry.entry_id}_control_manual_three_phase" for r in rows), 1)
             self.assertEqual(sum(r.domain == "switch" and r.unique_id == f"{entry.entry_id}_control_preheat_grid" for r in rows), 1)
+
+    async def test_manual_phase_switch_is_not_start_and_preserves_auto(self):
+        with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:
+            entry = await self.create(**self.outputs())
+            rt = entry.runtime_data
+            await rt.preference("phase", "1 PH")
+            await rt.preference("mode", "MAN")
+            await rt.preference("manual_three_phase", True)
+            await self.flush()
+            self.assertEqual(rt.target_phase(rt.snapshot()[0])[0], 3)
+            with self.assertRaisesRegex(ValueError, "manual_three_phase_locked"):
+                await rt.preference("phase", "1 PH")
+            await rt.preference("phase", "3 PH")
+            await rt.preference("mode", "AUTO")
+            await self.flush()
+            self.assertEqual(rt.prefs["phase"], "1 PH")
+            self.assertEqual(rt.target_phase(rt.snapshot()[0])[0], 1)
+            call.assert_not_awaited()
 
     async def test_current_ack_then_start_and_stop(self):
         with patch.object(type(self.hass.services), "async_call", new_callable=AsyncMock) as call:

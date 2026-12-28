@@ -1,6 +1,6 @@
 # SCC — SOC CarCharge
 
-**BETA 0.0.8b15 · experimental · physical charger acceptance still pending.**
+**BETA 0.0.8b16 · experimental · physical charger acceptance still pending.**
 
 [Set up the optional go-e unplug lock](#optional-go-e-unplug-lock) · [Deutsche Anleitung](docs/INSTALL_DE.md#optionale-go-e-sperre-nach-dem-abstecken)
 
@@ -24,7 +24,7 @@ The public demo renders the same control component as this dashboard with synthe
 
 In manual mode the PV status reads **MAN**. In AUTO it shows the PV command (ON, HOLD or OFF). Missing measurements remain visible in Diagnostics and Fast/Slow continue to update in either mode.
 
-Use the module `/carcharge_observer_static/carcharge-debug-card-v33.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
+Use the module `/carcharge_observer_static/carcharge-debug-card-v34.js`. Replace the previous dashboard resource and reload the page. Optionally add `pv_display_entity: sensor.pv_total` to the card to show the same PV total as another dashboard. Use your own total in W or kW with the configured PV conversion. This value replaces the displayed sum only. A missing inverter remains marked in diagnostics. An upstream template may report zero when a source is missing.
 
 The dashboard uses SCC Fast/Slow whenever available. For older backends that omit both when PV is incomplete, it filters the live grid, charger and storage readings independently, including while idle. The first sample seeds both filters. A negative value represents a deficit. Browser calculations have no effect on charging.
 
@@ -154,7 +154,7 @@ MAN with a configured storage discharge limit uses the battery floor to restrict
 
 ### PreCond by departure time
 
-Use **PreCond → Abfahrt** on card v33. Choose a weekday, date, departure time and lead time, then press **Planen**. The default is 10 minutes per vehicle, adjustable from 5 to 30 minutes. For a 00:05 departure with a 10-minute lead, Home Assistant requests **Sofort** at 23:55 the previous evening. It requests a climate stop at 00:05 only for the same confirmed cycle. **Ändern** replaces the appointment. **Löschen** cancels a pending local appointment. Use **Stop** to end active climate.
+Use **PreCond → Abfahrt** on card v34. Choose a weekday, date, departure time and lead time, then press **Planen**. The default is 10 minutes per vehicle, adjustable from 5 to 30 minutes. For a 00:05 departure with a 10-minute lead, Home Assistant requests **Sofort** at 23:55 the previous evening. It requests a climate stop at 00:05 only for the same confirmed cycle. **Ändern** replaces the appointment. **Löschen** cancels a pending local appointment. Use **Stop** to end active climate.
 
 **In HA geplant** shows the local start and departure. **Klimastart angefordert** means that HA is waiting for the car. **Klima läuft** requires vehicle feedback. A rejected or unconfirmed command is never repeated. If feedback is missing, check the Mercedes app. The main **STOP** controls the charger. Grid support remains opt-in and follows the actual climate signal.
 
@@ -177,3 +177,9 @@ The blueprint checks the configured output, controller ownership, external contr
 In curve mode with an external target, choose **Auto** to follow the configured source or **Fix** to use the stored setpoint. Existing installations retain Auto. The fixed value can be saved in advance. It must exceed the reserve by at least five percentage points. The active source and setpoint survive reloads. Changing the source does not start a stopped session. Both modes use the same SOC curves and offset. A missing automatic target never silently selects Fix.
 
 **Fast** drives current adjustment. **Slow** is compared with **PV On** and **PV Off** for start, hold and stop decisions. All four values are in watts. The public demo uses a synthetic automatic target of 60%.
+
+## Optional three-phase MAN starts
+
+For a three-phase installation in control mode, enable **MAN immer 3 Phasen** in the integration’s switch entities while stopped. The default is off. Normal manual starts then use three phases. The saved AUTO choice is retained. An existing charge resumed after a restart and preconditioning retain the actual phases. The switch does not issue a Start. The public simulator has a separate synthetic checkbox for this option.
+
+During a phase change, SCC can wait up to 30 seconds for the same vehicle identification to return while connected and inhibited. A conflicting identity is not a missing reading. A real unplug does not authorize a new start.

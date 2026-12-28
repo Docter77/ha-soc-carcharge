@@ -1,6 +1,6 @@
-import {SCCLiveControl} from './carcharge-live-ui-v20.mjs';
+import {SCCLiveControl} from './carcharge-live-ui-v21.mjs';
 import './carcharge-simulator-ui-v6.mjs';
-import {Demo} from './scc-demo-model.mjs?b15';
+import {Demo} from './scc-demo-model.mjs?b16';
 
 const q=id=>document.getElementById(id);
 let demo=new Demo(),running=false;
@@ -22,6 +22,7 @@ q('inputs').innerHTML=`<style>
 <label>Wechselrichter<select id="wr"><option>6</option><option selected>10</option><option>15</option><option>20</option></select></label>
 <button type="submit">Werte übernehmen</button></form>
 <div class="bar"><label>Ladekabel<select id="site"><option value="local">Hier angesteckt</option><option value="away">Anderer Standort</option><option value="unplugged">Abgesteckt</option></select></label>
+<label><input id="man3" type="checkbox" style="width:auto;min-height:0"> MAN immer 3 Phasen</label>
 <button id="climate">Klima starten</button><label>Zeitraffer<select id="rate"><option>10×</option><option selected>60×</option><option>300×</option></select></label>
 <button id="pause"></button><button id="step">+1 min</button><button id="reset">Zurücksetzen</button></div>
 <output id="result" aria-live="polite"></output><small>Die Simulation bildet den Ladepunkt nach. Fahrzeugklima und Verbrauch sind vereinfacht. Keine Sonnenereignisse oder externe Speichersteuerung. Einstellungen gelten lokal für diesen Test.</small>`;
@@ -31,6 +32,9 @@ function populate(){
  q('soc').min=demo.sim.config.battery_min_soc_pct;
 }
 function render(){
+ const view=demo.model.view();
+ q('man3').checked=demo.prefs.manual_three_phase;
+ q('man3').disabled=view.maxPhases===1||view.armed||view.on||!!demo.override;
  card.setContext(demo.context(()=>{
   if(demo.model.view().armed)running=true;
   q('car').value=Math.round(demo.sim.env.vehicle_soc);render();
@@ -51,6 +55,7 @@ q('values').onsubmit=e=>{e.preventDefault();run(()=>{
  demo.model.setEnvironment({pv_w:+q('pv').value*1000,house_w:+q('house').value*1000,soc:+q('soc').value,vehicle_soc:+q('car').value});
  demo.model.setInverter(+q('wr').value*1000);
 });};
+q('man3').onchange=()=>run(()=>demo.change('manual_three_phase',q('man3').checked));
 q('site').onchange=()=>run(()=>demo.setSite(q('site').value));
 q('climate').onclick=()=>run(()=>{demo.setClimate(!demo.climate);running=true;});
 q('pause').onclick=()=>run(()=>{running=!running;});

@@ -1,3 +1,9 @@
+# 0.0.8b16 — Separate MAN phase policy
+
+- Optional MAN three-phase starts, off by default. Keep the saved AUTO phase and preserve actual phases during takeover and preconditioning.
+- Wait briefly for the same vehicle during an inhibited phase change. Preserve stop and conflict handling.
+- Use card v34 with live UI v21. The public simulation has no device access. Physical acceptance is still pending.
+
 # 0.0.8b15 — House battery target selection
 
 - Select Auto or Fix for a configured external target. Keep the saved fixed value separate from the current calculated target.
